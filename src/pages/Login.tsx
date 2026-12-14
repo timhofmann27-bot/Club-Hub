@@ -539,6 +539,9 @@ export default function Login() {
         <ButtonLink to="/datenschutz" variant="ghost" size="sm" block className="mt-3">
           Datenschutzerklärung
         </ButtonLink>
+        <ButtonLink to="/download" variant="ghost" size="sm" block className="mt-1">
+          Android-App herunterladen
+        </ButtonLink>
       </div>
     </AuthShell>
   );

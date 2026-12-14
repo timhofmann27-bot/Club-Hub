@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Download, X, Share, PlusSquare } from 'lucide-react';
 import Button from './ui/Button';
 import { motion, AnimatePresence } from 'motion/react';
@@ -18,6 +19,9 @@ export default function InstallAppBanner() {
   const [showPrompt, setShowPrompt] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
   const [isStandalone, setIsStandalone] = useState(false);
+  // Die Download-Seite erklärt die Installation bereits – ein zweiter
+  // Installationshinweis würde dort nur den APK-Knopf überdecken.
+  const { pathname } = useLocation();
 
   useEffect(() => {
     // Check if app is already installed/running in standalone mode
@@ -77,7 +81,7 @@ export default function InstallAppBanner() {
     sessionStorage.setItem('pwa_prompt_seen', 'true');
   };
 
-  if (isStandalone || !showPrompt) return null;
+  if (isStandalone || !showPrompt || pathname === '/download') return null;
 
   return (
     <AnimatePresence>

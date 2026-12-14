@@ -37,6 +37,7 @@ const Persons = React.lazy(() => import('./pages/Persons'));
 const OrgaPage = React.lazy(() => import('./pages/OrgaPage'));
 const InviteRedirect = React.lazy(() => import('./pages/InviteRedirect'));
 const AccountDeletionInfo = React.lazy(() => import('./pages/AccountDeletionInfo'));
+const AndroidDownload = React.lazy(() => import('./pages/AndroidDownload'));
 const Privacy = React.lazy(() => import('./pages/Privacy'));
 const RegisterRequest = React.lazy(() => import('./pages/RegisterRequest'));
 const Register = React.lazy(() => import('./pages/Register'));
@@ -146,6 +147,7 @@ export default function App() {
           <Route path="/gast/:token" element={<GuestEvent />} />
           <Route path="/datenschutz" element={<Privacy />} />
           <Route path="/konto-loeschen" element={<AccountDeletionInfo />} />
+          <Route path="/download" element={<AndroidDownload />} />
           
           <Route path="/" element={<AdminLayout />}>
             <Route index element={<Dashboard />} />
