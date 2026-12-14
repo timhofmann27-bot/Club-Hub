@@ -1,0 +1,112 @@
+apply plugin: "com.android.application"
+
+def keystoreProperties = new Properties()
+def keystorePropertiesFile = rootProject.file("keystore.properties")
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+}
+
+def webOriginProperty = providers.gradleProperty("vereinsrundeWebOrigin")
+        .orElse(providers.environmentVariable("VEREINSRUNDE_WEB_ORIGIN"))
+def rawOrigin = webOriginProperty.getOrElse("").trim()
+def webOrigin = ""
+if (!rawOrigin.isEmpty()) {
+    def origin = new URI(rawOrigin)
+    if (origin.scheme != "https" || !origin.host || origin.userInfo || origin.query != null ||
+            origin.fragment != null || !(origin.path in ["", "/"]) || !(origin.port in [-1, 443])) {
+        throw new GradleException("Set vereinsrundeWebOrigin to an HTTPS origin without credentials, path, query, or fragment.")
+    }
+    webOrigin = "https://" + origin.host.toLowerCase(Locale.ROOT)
+}
+
+def validateReleaseConfiguration = tasks.register("validateReleaseConfiguration") {
+    doLast {
+        if (webOrigin.isEmpty()) {
+            throw new GradleException("Set VEREINSRUNDE_WEB_ORIGIN to the production HTTPS address before building a release.")
+        }
+        def signingFields = ["storeFile", "storePassword", "keyAlias", "keyPassword"]
+        if (!signingFields.every { keystoreProperties[it]?.trim() } ||
+                !rootProject.file(keystoreProperties["storeFile"]).isFile()) {
+            throw new GradleException("Configure the Vereinsrunde upload key in android-biometric/keystore.properties.")
+        }
+    }
+}
+
+android {
+    namespace "app.vereinsrunde.mobile"
+    compileSdk 36
+    buildToolsVersion "36.0.0"
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    defaultConfig {
+        applicationId "app.vereinsrunde.mobile"
+        minSdk 28
+        targetSdk 36
+        versionCode 1
+        versionName "1.0.0"
+        buildConfigField "String", "WEB_ORIGIN", "\"${webOrigin}\""
+    }
+
+    signingConfigs {
+        release {
+            if (keystorePropertiesFile.exists()) {
+                storeFile rootProject.file(keystoreProperties["storeFile"])
+                storePassword keystoreProperties["storePassword"]
+                keyAlias keystoreProperties["keyAlias"]
+                keyPassword keystoreProperties["keyPassword"]
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix ".debug"
+        }
+        release {
+            debuggable false
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // biometric:1.1.0 still asks for kotlin-stdlib-jdk7/jdk8:1.6.21 while
+    // fragment/activity pull kotlin-stdlib:1.8.x. Since Kotlin 1.8 the jdk7
+    // and jdk8 artifacts were folded into the main stdlib, so having both on
+    // the classpath fails the build with duplicate classes. The BOM aligns
+    // every Kotlin artifact on one version, where jdk7/jdk8 are empty stubs.
+    implementation platform("org.jetbrains.kotlin:kotlin-bom:1.9.24")
+
+    implementation "androidx.core:core:1.13.1"
+
+    // androidx.biometric replaces the framework BiometricPrompt so we can
+    // offer the device PIN/pattern as a first-class fallback via
+    // setAllowedAuthenticators(). The framework API (android.hardware.
+    // biometrics) has no equivalent below API 30.
+    implementation "androidx.biometric:biometric:1.1.0"
+
+    // BiometricPrompt requires a FragmentActivity host. Pinning fragment and
+    // activity explicitly keeps us off the stale transitive versions that
+    // biometric:1.1.0 would otherwise drag in, and gives us the
+    // OnBackPressedDispatcher used for WebView back navigation.
+    implementation "androidx.fragment:fragment:1.8.6"
+    implementation "androidx.activity:activity:1.9.3"
+}
+
+
+tasks.configureEach {
+    if (name == "preReleaseBuild") {
+        dependsOn(validateReleaseConfiguration)
+    }
+}

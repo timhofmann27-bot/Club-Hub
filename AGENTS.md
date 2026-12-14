@@ -1,0 +1,215 @@
+# AGENTS.md – JT Orga
+
+Diese Datei enth"alt Build-Steps, Konventionen und architektonische Entscheidungen, die f"ur zuk"unftige Agenten relevant sind.
+
+## Build & Development
+
+| Befehl | Zweck |
+|--------|-------|
+| `npm run dev` | Entwicklung (Vite Dev Server + Express API) |
+| `npm run build` | Produktions-Build (`dist/`) |
+| `npm start` | Produktionsserver (Node + Express) |
+| `npm run typecheck` | TypeScript-Check (`tsc --noEmit`) |
+| `npm test` | Unit-Tests (`node --import tsx --test tests/*.test.ts`) |
+| `cd tests && npx playwright test --project=chromium` | E2E-Tests (Playwright, Chromium) |
+
+**E2E-Besonderheiten:** `tests/playwright.config.ts` zeigt auf `localhost:8080` und nutzt den **laufenden** Dev-Server via `reuseExistingServer` — vor E2E-Läufen muss also `npm run dev` laufen (Port 8080, nicht 3000/3001!). `tests/e2e/push.spec.ts` testet den Push-Flow (Subscription + SW-Nachrichten) gegen die echte API und räumt seine Test-Subscription selbst auf. `tests/e2e/accessibility.spec.ts` wartet vor dem Axe-Scan, bis die Login-Spalte (`max-w-[400px]` in `AuthShell`) voll eingeblendet ist (sonst falsche Kontrast-Verstöße). Specs, die direkt in `data/data.db` schreiben, öffnen die DB **immer** über `openTestDb()` aus `tests/e2e/helpers/e2eDb.ts` – nur so ist die SQL-Funktion `canonical_login` registriert, ohne die die `persons`-Trigger jedes `INSERT INTO persons` abbrechen. Mehrere E2E-Läufe hintereinander können das Login-Limit (5 Versuche / 15 Minuten) auslösen → Logins antworten mit 429; ein Neustart des Dev-Servers setzt das (In-Memory-)Limit zurück.
+
+**Start-Befehl:** `tsx start.ts` l"adt `.env.local` und importiert `server.ts`. Der Server startet Express und mountet Vite im Dev-Modus oder serviert `dist/` im Produktionsmodus.
+
+## Architektur-Entscheidungen
+
+### Monolith → Modular (API)
+Die API war urspr"unglich ein 1219-Zeilen-Monolith in `src/api/index.ts`. Sie wurde aufgeteilt in:
+- `src/api/index.ts` – Router-Zusammensetzung (20 Zeilen)
+- `src/api/middleware.ts` – Auth, Rate-Limiting, JWT-Config
+- `src/api/schemas.ts` – Alle Zod-Schemas + `sanitizeText`
+- `src/api/routes/auth.ts` – Admin-Authentifizierung
+- `src/api/routes/admin.ts` – Alle Admin-Endpunkte
+- `src/api/routes/member.ts` – Alle Public-/Mitglieder-Endpunkte + Google OAuth
+- `src/api/routes/push.ts` – Web-Push: Subscription-Endpunkte + `sendNotificationToPerson` / `sendNotificationToAll`
+- `src/api/routes/calendar.ts` – Kalender-Endpunkte
+
+**Wichtig:** Neue API-Endpunkte geh"oren in die entsprechende Route-Datei, NICHT zur"uck in `index.ts`.
+
+### App-Aufbau & Navigation
+- **Eine Quelle:** `src/lib/navigation.ts` (`NAV_ITEMS`) speist Seitenmenü (`SwipeSidebar`), Desktop-Leiste, Tastenkürzel, Breadcrumb und die für Mitglieder gesperrten Pfade (`isAdminOnlyPath`). Neue Seiten **nur dort** eintragen; Tests `tests/navigation.test.ts`, E2E `tests/e2e/navigation.spec.ts`.
+- **Menügruppen:** App (Aktionen, Kalender, Pinnwand, Shop, Mitglieder, Strafenkatalog) · Ich (Mein Profil, Einstellungen) · Verwaltung, nur Admins (Orga-Übersicht).
+- **`/` ist für alle das Mitglieder-Dashboard.** Die Verwaltungsansicht ist die eigene Seite **`/orga`** (`src/pages/OrgaPage.tsx`, Bausteine `src/components/orga/`): Vorschläge (`#vorschlaege`), Kennzahlen, Aktionslisten, Terminumfragen, Statistik (`#statistik`), CSV-Export.
+- **Aktion anlegen/bearbeiten** überall über `src/components/admin/EventFormSheet.tsx` (Entwurf wird gesichert): schwebender Knopf bzw. `?new=event`, Stift auf der Aktionsseite bzw. `/events/:id?bearbeiten=1`.
+- **Abmelden** nur unten im Seitenmenü und in Einstellungen → Konto.
+- **Seiten mit Reitern** halten den Reiter in `?tab=` (verlinkbar aus Push/Benachrichtigungen): `/shop?tab=bestellungen|einstellungen`, `/einstellungen?tab=benachrichtigungen|verein`, `/persons?tab=stuetzpunkte|anfragen`.
+- **Alte URLs leiten weiter** (in `src/App.tsx` bzw. `Dashboard.tsx`): `/stats` → `/orga#statistik`, `/admin/suggestions` → `/orga#vorschlaege`, `/?admin=1` → `/orga`, `/?bearbeiten=<id>` → Aktionsseite, `/admin/shop` → `/shop?tab=bestellungen`, `/persons/requests` und `/registration-requests` → `/persons?tab=anfragen`, `?ansicht=stuetzpunkte` → `?tab=stuetzpunkte`, `/einstellungen?tab=system` → Verein.
+- `AdminLayout` rendert die Seite mit `useOutlet()` (nicht `<Outlet />`) in der Übergangs-Animation – sonst zeigt die ausblendende Seite schon die neue Route (doppelte Dialoge).
+- **Einstellungen** (`src/pages/SettingsPage.tsx`, Reiter in `src/components/settings/`): Konto (Passwort, Fingerabdruck, 2FA + Anmeldename für Admins, Abmelden, Konto löschen) · Benachrichtigungen (Nicht stören, Push-Schalter) · Verein, nur Admins (Admins, Einladungs-Links, automatische Erinnerungen, Backups).
+- **Profil = wer ich bin** (`src/pages/MemberProfile.tsx`, Reiter in `src/components/profile/`): für Mitglieder und Admins gleich (Admins über `admin_users.person_id`); Name, Bild, Bio, Interessen, Level, Darstellung, Rangliste.
+- **Mitglieder** (`src/pages/Persons.tsx`, Reiter in `src/components/persons/`): Mitglieder · Stützpunkte · Anfragen (die letzten beiden nur Admins).
+
+### Auth-Middleware
+- `requireAuth` – Pr"uft `admin_token`-Cookie
+- `requirePersonAuth` – Pr"uft `person_token`-Cookie, f"allt auf Admin-Token zur"uck (f"ur Admin-Zugriff auf Mitglieder-Routen)
+- `loginLimiter` – Rate-Limiting auf Login-Endpunkten (5 Versuche / 15 Minuten)
+- `apiLimiter` (alle `/api`-Routen außer `/api/health`) – **angemeldet 600 / 15 Minuten pro Konto** (`admin:<id>`/`person:<id>` aus dem *geprüften* JWT), **anonym 200 / 15 Minuten pro IP**; Schlüssel/Werte in `src/lib/apiRateLimit.ts` (Tests `tests/apiRateLimit.test.ts`). Grund: Mitglieder im selben WLAN teilten sich sonst ein Budget.
+- **Client: 429/5xx ist kein Logout.** `AuthContext` meldet nur bei 401/403 ab (bei 429/5xx kurz erneut fragen, Nutzer bleibt angemeldet); `MemberProfile` zeigt dann „Erneut laden“ statt `/login`. Dock-Badges (`useDockBadges`) fragen erst nach dem Login und nicht bei verstecktem Tab bzw. auf der Pinnwand.
+
+### Datenbank
+- SQLite via `better-sqlite3` mit WAL-Modus
+- Datei: `data/data.db`
+- Migrationen sind inline in `src/db/index.ts` und idempotent (try/catch mit `duplicate column name`-Check)
+- **Niemals** Schema-Dateien l"oschen oder Migrationen zur"uckdrehen ohne Backup
+
+### Web-Push & Offline
+- Service Worker: `src/sw.ts` (injectManifest via `vite-plugin-pwa`), Push-Handler + notificationclick sind dort implementiert; `public/sw.js` ist der Build-Artefakt
+- Subscription-Endpunkte unter `/api/push/*`, VAPID-Keys ausschließlich aus Env (nie hardcoden – siehe `tests/vapidEnv.test.ts`)
+- `sendNotificationToPerson`/`sendNotificationToAll` in `src/api/routes/push.ts`; ungültige Subscriptions (404/410) werden automatisch gelöscht
+- Offline-Fallback für das Dashboard: `src/lib/offlineDashboard.ts` (stale-while-revalidate, wird beim Logout geleert)
+- `src/lib/pushEvents.ts` – reicht SW-Nachrichten (`jt-push-received`, `jt-navigate`) als window-Events weiter; `usePushRefresh` triggert stille Reloads im offenen Fenster
+- Tages-Überblick: `src/services/dailyDigestService.ts` (DB/Sender/Zeit injizierbar – Tests in `tests/dailyDigest.test.ts`)
+
+## Code-Konventionen
+
+### Imports
+- Pfad-Aliase werden NICHT verwendet (kein `@/components/...`)
+- Relative Pfade: `../components/...`, `../../db/index.ts`
+- Extension `.ts` wird in Imports mitgeschrieben (f"ur Node `--experimental-strip-types`)
+
+### Styling (JT Broadcast 2.0)
+- Tailwind CSS v4 (keine `tailwind.config.js` mehr nötig); Tokens im `@theme`-Block von `src/index.css`
+- Regeln und Tokens: `docs/DESIGN_SYSTEM.md`, Bausteine: `docs/COMPONENTS.md`
+- **Neue UI aus `src/components/ui/` bauen** (Panel, PageHeader, Button, IconButton, Input/Select/Textarea, Tabs, Sticker, Sheet, StatusCard …), keine handgebauten Karten/Modals/Tabs
+- Mobile-First, dark-only; alle Farben über Tokens (keine Hex-Werte, kein `zinc-`/`slate-`/`amber-`/`red-500`/`text-white` auf Statusfarben). Ausnahme: Shop-Artwork in `src/lib/shopCatalog.ts`
+- Shop-Themes definieren den kompletten Token-Satz; `tests/themeContrast.test.ts` prüft Vollständigkeit und WCAG AA
+- Text ≥ 11 px (`text-micro`), Touch-Targets ≥ 44 px, Radius nur `rounded-xs`…`rounded-xl` (4–12 px)
+- Inputs/Selects/Textareas mit `text-base` (16 px) für iOS-No-Zoom – auch ab `sm`
+- Overlays nur über `ui/Sheet` bzw. `ConfirmModal`; Status nie nur über Farbe; keine Emojis in UI/Toasts
+- Sticky-Elemente unter `top-[var(--app-header-h)]`, Leisten über `bottom-[var(--app-dock-h)]`
+- Diagramme: vor neuem Chart das Muster aus `src/components/StatsChart.tsx` nutzen (Legende + Zahlen als Text)
+
+### Sicherheit
+- **XSS:** Alle Text-Eingaben durch `sanitizeHtml(..., {allowedTags: [], allowedAttributes: {}})` in Schemas
+- **Auth:** JWT in HttpOnly-Cookies, `secure: true`, `sameSite` je nach Umgebung
+- **Rate-Limiting:** `express-rate-limit` auf API-Level und Login-Level
+- **Account-Lockout:** 5 Fehlversuche = 30 Minuten Sperre
+- **Passwort-Hashing:** bcryptjs mit Salt-Rounds 10
+
+## Wichtige Dateien
+
+| Datei | Zweck |
+|-------|-------|
+| `server.ts` | Express-App-Einstieg |
+| `start.ts` | L"adt `.env.local`, startet Server |
+| `src/db/index.ts` | DB-Initialisierung + alle Migrationen |
+| `src/api/middleware.ts` | JWT_SECRET-Validierung (prozess-beendend bei Fehlen!) |
+| `src/api/schemas.ts` | Zentralisierte Zod-Validierung |
+| `src/sw.ts` | Service Worker (Precache + Push/notificationclick) |
+| `src/services/reminderService.ts` | Frist-Erinnerungen (In-App + Web-Push) |
+| `src/services/dailyDigestService.ts` | Tages-Überblick (morgendlicher Push) |
+| `src/pages/CheckinScanner.tsx` | QR-Scanner „Vor Ort einchecken“ für alle (kein Menüpunkt; Einstieg über die Dashboard-Karte am Aktionstag und das QR-Symbol auf der Aktionsseite, Admins zeigen den QR unter „Check-in vor Ort“); Kamera via `src/hooks/useQrScanner.ts` + `src/lib/qrCamera.ts` (jsQR lazy in `src/lib/jsqrDecode.ts`). Braucht `camera=(self)` in `src/api/permissionsPolicy.ts` und HTTPS/localhost |
+| `src/vite-env.d.ts` | Vite-Types f"ur `import.meta.env` |
+
+## Umgebungsvariablen
+
+```bash
+# KRITISCH – muss in Production gesetzt sein
+JWT_SECRET=<64+ zuf"allige Zeichen>
+
+# KRITISCH für Web-Push – ohne diese beendet sich der Server (process.exit(1))
+# Neues Paar erzeugen: npx web-push generate-vapid-keys
+VAPID_PUBLIC_KEY=<VAPID Public Key>
+VAPID_PRIVATE_KEY=<VAPID Private Key>
+
+# Optional – f"ur Google Login
+VITE_GOOGLE_CLIENT_ID=<Google Client ID>
+
+# Server
+PORT=3000
+NODE_ENV=production
+```
+
+## Deploy (Live)
+
+**Deploy-Branch ist `master`** (lokal = `origin/master`). Alle Feature-Arbeit wird auf `master` gemergt und von dort deployed; es gibt keinen separaten Deploy-Branch. Vor einem Live-Deploy in dieser Reihenfolge:
+
+1. **DB-Backup:** `node scripts/backup-db.js`
+2. **Env prüfen:** `JWT_SECRET` + `VAPID_PUBLIC_KEY` + `VAPID_PRIVATE_KEY` müssen in der Production-Umgebung gesetzt sein — der Server beendet sich sonst beim Start (`process.exit(1)`)!
+3. **Bauen:** `npm run build` (erzeugt `dist/` inkl. `dist/sw.js`)
+4. **Starten:** `npm start` (serviert `dist/` im Produktionsmodus)
+5. **Smoke-Test** (siehe unten)
+
+## Backup
+
+Vor jedem Deploy oder DB-Schema-Update:
+```bash
+node scripts/backup-db.js
+```
+Erstellt `backups/data-<timestamp>.db`, beh"alt die letzten 10 Backups.
+
+## JT-Shop (echte Artikel)
+
+Verkauft echte JT-Artikel (Sticker, Anstecker, Shirts …); die App nimmt nur Bestellungen auf, **bezahlt wird bei der Abholung**.
+- **Ablauf:** Mitglied bestellt verbindlich (optional Coins als Rabatt) → Bestellungen sammeln sich offen → Verwaltung schließt eine Sammelbestellung ab (Druckliste/CSV) → „Ware ist da“ mit Ausgabe-Aktion (In-App + Push an alle Besteller) → auf der Aktionsseite „Shop-Abholungen“ bezahlt/abgeholt abhaken. Storno nur durch die Verwaltung, eingesetzte Coins werden zurückgebucht.
+- **Eine Shop-Seite** `/shop` (`src/pages/ShopPage.tsx`): Reiter Artikel · Meine Bestellungen, für Admins zusätzlich Bestellungen (`src/components/merch/ShopOrdersAdmin.tsx`) und Coins (`ShopSettingsAdmin.tsx`). Die frühere Seite `/admin/shop` leitet auf `/shop?tab=bestellungen` um.
+- **API:** `src/api/routes/merch.ts`, eingehängt unter `/api/public/merch` und `/api/admin/merch` (vor `/public` bzw. `/admin`).
+- **Tabellen:** `merch_products`, `merch_product_images` (max. 4 Fotos, `image_file` spiegelt das Hauptfoto), `merch_orders`, `merch_order_items`, `merch_batches`; Bilder in `data/merch/`.
+- **Artikel pflegen Admins direkt im Shop** (`/shop`, Handy zuerst): Kamera-Symbol auf der Karte = Foto hinzufügen, Preis antippen = Preis ändern, „+ Artikel“ = Foto → Name → Preis; Bearbeiten im Detail-Sheet. Bausteine in `src/components/merch/MerchAdmin.tsx`. Fotos werden vor dem Upload mit `compressImage` verkleinert (Upload-Limit 5 MB). Vorschauen als `data:`-URL – die CSP (`img-src`) erlaubt kein `blob:`.
+- **Foto-Darstellung:** Pro Foto `fit` (`contain` = ganzes Foto, Standard; `cover` = Ausschnitt) plus `pos_x`/`pos_y`/`zoom` in `merch_product_images`. Admin: Foto im Bearbeiten-Sheet antippen → „Foto anpassen“ (ziehen + Zoom-Regler), `PUT /api/admin/merch/products/:id/images/:imageId/view`. Anzeige immer über `ProductPhoto` (`src/components/merch/ProductPhoto.tsx`), Logik in `src/lib/merchPhoto.ts` (Tests `tests/merchPhoto.test.ts`).
+- **Coins:** `src/lib/merchPricing.ts` (`calcOrder`, Client + Server, Server rechnet verbindlich mit DB-Preisen). Einstellungen in `system_settings`: `merch_coin_rate` (Coins pro €, Start 100), `merch_coin_max_percent` (Start 50), `merch_payment_hint`. Buchungen in `coin_transactions` (`earn_login`, `earn_checkin`, `spend_merch`, `refund_merch`).
+- **Alter virtueller Shop** (Themes, Titel, Banner, Mystery-Box, Tausch) ist entfernt; Gekauftes bleibt und lässt sich unter Profil → Ändern → „Darstellung“ wechseln (`GET /api/public/shop/owned`, `POST /api/public/shop/equip`). Alte Tabellen bleiben unangetastet.
+
+## Strafenkatalog & Strafen
+
+Strikes (Punkte-Abmahnungen) sind abgeschafft. Stattdessen gibt es **Strafen**: ein Eintrag aus dem Strafenkatalog plus optional **entweder** eine **Sachstrafe** (Freitext, `in_kind_penalty`) **oder** eine **Geldstrafe** (`amount_cents`, 1 ct … 1.000 €; nie beides, `penaltyCatalogSchema` prüft das), **ohne Punkte**. Logik/Anzeige in `src/lib/penaltyCatalog.ts` (`penaltyKind`, `penaltyDetail`, `describePenalty`, `penaltyStatusLabel` – „Bezahlt“ statt „Erledigt“ bei Geld, `sumOpenMoney`), Baustein `src/components/PenaltyDetail.tsx`. Alte Freitexte, die nur ein Betrag mit € sind („10€“), wandelt `src/db/index.ts` einmalig in `amount_cents` um (`parseEuroPenaltyText`; „10“ ohne € bleibt Text). Offene Summe: Reiter „Strafen“ (Admin) und „Noch zu zahlen“ in „Meine Strafen“. Alles liegt unter `/strafenkatalog` (`src/pages/PenaltyCatalog.tsx`), Reiter „Katalog“ | „Strafen“ (`Tabs swipeable`). Mitglieder sehen nur aktive Katalogeinträge, lesend, ohne Reiter – die Route ist absichtlich **nicht** `adminOnly` in `src/lib/navigation.ts`.
+- **Katalog:** Tabelle `penalty_catalog` (Titel eindeutig, `is_active` = „Sichtbar“, `sort_order`). Die alte Spalte `points` bleibt stehen, wird aber nicht mehr gelesen/geschrieben. Admin-CRUD `/api/admin/penalty-catalog` (`requireFullAdmin`, Audit `PENALTY_CATALOG_*`), Lesen `/api/public/penalty-catalog`; Logik `src/services/penaltyCatalogService.ts`.
+- **Vergeben** nur aus dem Katalog: Knopf „Vergeben“ an aktiven Einträgen → Sheet mit `MemberMultiSelect` (`src/components/MemberMultiSelect.tsx`), Aktion und Notiz optional. `POST /api/admin/penalties` → je Person In-App-Benachrichtigung + Push (`critical`, Kategorie `penalties`), Audit `PENALTY_ISSUED`.
+- **Tabelle `penalties`:** Titel + Sachstrafe/Betrag als **Snapshot** (spätere Katalogänderungen ändern vergebene Strafen nicht, `catalog_id` → `ON DELETE SET NULL`), Notiz verschlüsselt (`encrypt`), `status` `open` → `done` („Erledigt“) bzw. `revoked` („Aufheben“ bei Fehlvergabe), `resolved_at`/`resolved_by_admin_id`. `GET /api/admin/penalties?status=open|done|all`, `PATCH /api/admin/penalties/:id` (Audit `PENALTY_STATUS`). Logik `src/services/penaltyService.ts`, Schemas `issuePenaltySchema`/`penaltyStatusSchema`.
+- **Mitglied:** `GET /api/public/my-penalties` (offen + erledigt, nie aufgehoben) → „Meine Strafen“ im Profil (`src/components/profile/MyPenaltiesPanel.tsx`) und Hinweis „Offene Strafe“ im `DashboardHeader`, solange etwas offen ist (auch im Offline-Cache, Key `jt-orga-dashboard-cache-v2`).
+- **Alte Strikes:** Tabelle `strikes` bleibt unangetastet, wird aber nirgends mehr angezeigt; alle `/strikes`-Routen, `active_strikes_count` und die Strike-Dialoge in `Persons.tsx` sind entfernt.
+- Tests: `tests/penaltyCatalog.test.ts`, `tests/penalties.test.ts`, E2E `tests/e2e/penalty-catalog.spec.ts`.
+
+## Wischen zum Navigieren (Handy)
+
+`src/lib/swipeNav.ts`, eingehängt in `AdminLayout` (`useSwipeNavigation` auf `<main>`, `touch-pan-y`):
+- Seiten mit Haupt-Reitern `<Tabs swipeable>` → nächster/vorheriger Reiter; am Rand bzw. ohne Reiter auf Dock-Seiten → Aktionen ↔ Kalender ↔ Pinnwand (`DOCK_PATHS`). Nach rechts ohne Ziel davor (z. B. auf Aktionen oder am ersten Reiter) öffnet das Seitenmenü schon während des Wischens. Bei Wisch-Wechseln ist die normale Seiten-Animation aus; die Reinanimation wartet, bis die neue Seite gerendert ist (sonst blitzt die alte auf). Der Inhalt folgt dem Finger, rastet ein (> 28 % Breite oder Schnipser) oder federt zurück; `prefers-reduced-motion` ohne Animation.
+- **Nur einen** Tabs-Satz pro Seite `swipeable` machen (die Haupt-Reiter, nicht Filter). Aktuell: Aktion (`MemberEventTabs`), Profil, Shop, Einstellungen, Mitglieder (nur Admins), Pinnwand, Strafenkatalog (nur Admins).
+- Wischen startet nicht: am linken Rand (≤ 28 px, gehört `swipeBack`), bei offenem Dialog (`[role=dialog][aria-modal]`), in Eingabefeldern, Karten, waagerecht scrollbaren Bereichen oder Elementen mit `data-no-swipe` (z. B. Kalender-Wochenansicht, die selbst blättert).
+- Entscheidungslogik `resolveSwipe`/`shouldCommit` getestet in `tests/swipeNav.test.ts`.
+
+## Konto löschen (DSGVO)
+
+Einstellungen → Konto → „Konto löschen“ (`src/components/profile/DeleteAccountPanel.tsx`) → `DELETE /api/public/profile` mit `{ password, confirm: 'LÖSCHEN' }` (Passwort entfällt bei reinen Google-Konten; Admins bestätigen mit dem Admin-Passwort, falls kein Mitglieds-Passwort).
+- Logik in `src/services/accountDeletion.ts` (`deletePersonAccount`, DB injizierbar, Tests in `tests/accountDeletion.test.ts`).
+- **Grabstein statt DELETE:** Die Person bleibt als „Ehemaliges Mitglied“ mit `persons.deleted_at` stehen, alle persönlichen Felder werden geleert. Ein echtes DELETE würde per Fremdschlüssel auch Nachrichten, Fotos und Kommentare löschen – diese bleiben bewusst anonym erhalten.
+- Gelöscht: Coins, Käufe, Abmahnungen, Strafen, Push, Passkeys, Benachrichtigungen, Stimmen, Reaktionen, Fahrten, Vorschläge, Gruppen; offene Shop-Bestellungen werden storniert (Verwaltung wird benachrichtigt). Admin-Zugang wird mitgelöscht, außer es ist der letzte Admin.
+- **Neue Personenlisten immer mit `deleted_at IS NULL` filtern** (Verwaltung, Rangliste, Statistik, Profil-Ansicht sind es bereits); `requireAuth`/`requirePersonAuth` lassen gelöschte Konten nicht mehr durch.
+
+## Nutzungsbericht (Gamification)
+
+Nur lesend (`readonly: true`), zählt Shop-Käufe, Mystery-Box, Verkäufe, Geschenke, Tausch, Coins, Erfolge und ausgerüstete Items – gesamt und im Zeitraum:
+```bash
+node scripts/usage-report.js                      # data/data.db, letzte 90 Tage
+node scripts/usage-report.js --days 30            # anderer Zeitraum
+docker exec jt-orga-app node scripts/usage-report.js   # im laufenden Container
+```
+
+## Was NIEMALS ge"andert werden sollte
+
+1. **Bestehende API-Routen** ohne R"uckw"artskompatibilit"at pr"ufen
+2. **SQLite-Schema** ohne Migration in `src/db/index.ts`
+3. **JWT_SECRET** in einer laufenden Instanz (alle Sessions werden ung"ultig)
+4. **Cookie-Settings** (`httpOnly`, `secure`, `sameSite`) – diese sind absichtlich streng
+
+## Smoke-Test nach Deploy
+
+1. Web-Push checken: In den Einstellungen Benachrichtigungen aktivieren → Subscription anlegen → Push kommt an (neuer Schritt!)
+2. Admin-Login (`/login?type=admin`)
+2. Mitglied-Login (`/login`)
+3. Google Sign-In (falls konfiguriert)
+4. Event erstellen/bearbeiten (Datum-Validierung pr"ufen)
+5. Person einladen
+6. Als Mitglied in der App (Dashboard oder Aktionsseite) R"uckmeldung geben – es gibt keine öffentlichen Einladungslinks mehr; `/invite/<token>` leitet eingeloggt zur Aktion weiter
+7. Nachricht im Event posten
+8. In Umfrage abstimmen
+9. Strafenkatalog: als Admin Eintrag anlegen → „Vergeben“ an ein Test-Mitglied → als Mitglied Hinweis „Offene Strafe“ auf dem Dashboard und „Meine Strafen“ im Profil prüfen → als Admin im Reiter „Strafen“ „Erledigt“ (Test-Strafe danach über „Aufheben“ entfernen)
+10. JT-Shop: Testartikel bestellen (mit Coins) → als Admin unter `/shop` Reiter „Bestellungen“ Sammelbestellung abschließen → „Ware ist da“ → auf der Aktionsseite bezahlt/abgeholt abhaken (Testbestellung danach stornieren)
+11. Navigation: Seitenmenü als Mitglied (App + Ich) und als Admin (+ Orga-Übersicht); `/orga` lädt, alter Link `/stats` landet in der Statistik
+12. Mobile-Ansicht pr"ufen (Zoom, Touch-Targets)

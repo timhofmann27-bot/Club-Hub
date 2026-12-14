@@ -1,0 +1,40 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "experimentalDecorators": true,
+    "useDefineForClassFields": false,
+    "module": "ESNext",
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "isolatedModules": true,
+    "moduleDetection": "force",
+    "allowJs": false,
+    "jsx": "react-jsx",
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "types": ["vite/client"]
+  },
+  "exclude": [
+    "node_modules",
+    "dist",
+    "public",
+    "storybook-static",
+    "tests",
+    "**/*.stories.tsx",
+    "app-architecture-agent",
+    "app-architecture-agent-workspace",
+    "backend-api-agent",
+    "backend-api-agent-workspace",
+    "security-agent",
+    "security-agent-workspace",
+    "testing-qa-agent",
+    "testing-qa-agent-workspace",
+    "visual-design-agent",
+    "visual-design-agent-workspace"
+  ]
+}

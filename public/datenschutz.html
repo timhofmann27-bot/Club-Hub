@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Datenschutzerklärung - Vereinsrunde</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      color-scheme: light;
+      --color-bg: #f3f7f2;
+      --color-surface: #ffffff;
+      --color-surface-hover: #e6efe7;
+      --color-border: #d7e3da;
+      --color-text: #183128;
+      --color-text-muted: #3e5a4d;
+      --color-text-dim: #52665b;
+      --color-accent: #176544;
+      --color-accent-rgb: 23, 101, 68;
+      --color-warning: #805009;
+      --color-warning-rgb: 128, 80, 9;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--color-bg);
+      color: var(--color-text);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      padding: 2rem 1.5rem;
+      min-height: 100vh;
+    }
+
+    .container {
+      max-width: 800px;
+      margin: 0 auto;
+    }
+
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      color: var(--color-text-muted);
+      text-decoration: none;
+      font-size: 0.875rem;
+      font-weight: 600;
+      margin-bottom: 2rem;
+      transition: color 0.2s ease;
+      gap: 0.5rem;
+      min-height: 2.75rem;
+    }
+
+    .back-link:hover {
+      color: var(--color-text);
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      gap: 1.25rem;
+      margin-bottom: 2.5rem;
+    }
+
+    .header-icon {
+      background-color: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: 0.75rem;
+      padding: 0.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .header-icon svg {
+      width: 2rem;
+      height: 2rem;
+      color: var(--color-accent);
+    }
+
+    h1 {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: 2rem;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      line-height: 1.2;
+    }
+
+    .subtitle {
+      color: var(--color-text-muted);
+      font-size: 0.875rem;
+      margin-top: 0.25rem;
+    }
+
+    .space-y {
+      display: flex;
+      flex-direction: column;
+      gap: 2rem;
+    }
+
+    section {
+      background-color: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: 1rem;
+      padding: 1.5rem;
+    }
+
+    @media (min-width: 640px) {
+      section {
+        padding: 2rem;
+      }
+      h1 {
+        font-size: 2.25rem;
+      }
+    }
+
+    .section-title {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+      border-bottom: 1px solid var(--color-border);
+      padding-bottom: 0.75rem;
+    }
+
+    .section-title svg {
+      width: 1.25rem;
+      height: 1.25rem;
+      color: var(--color-accent);
+      flex-shrink: 0;
+    }
+
+    h2 {
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--color-text);
+    }
+
+    p {
+      color: var(--color-text-muted);
+      font-size: 0.95rem;
+      margin-bottom: 1rem;
+    }
+
+    p:last-child {
+      margin-bottom: 0;
+    }
+
+    .highlight-box {
+      background-color: rgba(var(--color-warning-rgb), 0.1);
+      border: 1px solid rgba(var(--color-warning-rgb), 0.2);
+      color: var(--color-text);
+      border-radius: 0.75rem;
+      padding: 1rem;
+      margin-top: 1rem;
+      font-size: 0.875rem;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1rem;
+      margin-top: 1rem;
+    }
+
+    @media (min-width: 640px) {
+      .grid-2 {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    .grid-card {
+      background-color: var(--color-surface-hover);
+      border: 1px solid var(--color-border);
+      border-radius: 0.75rem;
+      padding: 1.25rem;
+    }
+
+    .grid-card h3 {
+      font-size: 0.875rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 0.5rem;
+      color: var(--color-text);
+    }
+
+    .grid-card p {
+      font-size: 0.85rem;
+      color: var(--color-text-muted);
+      margin-bottom: 0;
+    }
+
+    ul {
+      list-style-position: inside;
+      padding-left: 0.5rem;
+      margin-top: 0.5rem;
+    }
+
+    li {
+      font-size: 0.95rem;
+      color: var(--color-text-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    li strong {
+      color: var(--color-text);
+    }
+
+    footer {
+      text-align: center;
+      margin-top: 3rem;
+      color: var(--color-text-dim);
+      font-size: 0.75rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <a href="/login" class="back-link">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+      Zurück zum Login
+    </a>
+
+    <header>
+      <div class="header-icon">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.57-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z"></path>
+        </svg>
+      </div>
+      <div>
+        <h1>Datenschutzerklärung</h1>
+        <div class="subtitle">Informationen über die Verarbeitung Ihrer Daten gemäß DSGVO</div>
+      </div>
+    </header>
+
+    <div class="space-y">
+      
+      <!-- Section 1 -->
+      <section>
+        <div class="section-title">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.57-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z"></path></svg>
+          <h2>1. Einleitung & Verantwortlicher</h2>
+        </div>
+        <p>
+          Diese Datenschutzerklärung klärt Sie über die Art, den Umfang und Zweck der Verarbeitung von personenbezogenen Daten innerhalb der <strong>Vereinsrunde App</strong> auf. Der Schutz Ihrer Daten hat für uns höchste Priorität.
+        </p>
+        <p style="color: var(--color-text-muted); font-size: 0.875rem; margin-top: 0.75rem;">
+          <strong>Verantwortlicher:</strong> Der Betreiber und Administrator dieses Vereinsrunde Systems. Da dieses System als geschlossene, private Instanz betrieben wird, wenden Sie sich bei Auskunfts- oder Löschanfragen bitte direkt an den Administrator Ihres jeweiligen Vereins, Ihrer Gruppe oder Ihres Systems.
+        </p>
+      </section>
+
+      <!-- Section 2 -->
+      <section>
+        <div class="section-title">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z"></path></svg>
+          <h2>2. Welche Daten wir verarbeiten</h2>
+        </div>
+        <p>
+          Wir verarbeiten personenbezogene Daten unserer Nutzer grundsätzlich nur, soweit dies zur Bereitstellung einer funktionsfähigen Applikation sowie unserer Inhalte und Leistungen erforderlich ist.
+        </p>
+        
+        <div class="grid-2">
+          <div class="grid-card">
+            <h3>Profildaten</h3>
+            <p>Name, E-Mail-Adresse, Passwort (verschlüsselt via bcryptjs) und optional Ihr Profilbild. Diese Daten dienen der Identifikation im System und der Darstellung Ihres Mitgliederprofils.</p>
+          </div>
+          <div class="grid-card">
+            <h3>Eventdaten & Beiträge</h3>
+            <p>Zusagen, Absagen, Vielleicht-Meldungen zu Aktionen, erstellte Beiträge und Kommentare an der Pinnwand, Einträge in Mitbringlisten, abgegebene Stimmen bei Umfragen sowie Chat-Nachrichten in Events.</p>
+          </div>
+          <div class="grid-card">
+            <h3>Server-Logfiles</h3>
+            <p>IP-Adresse, Datum/Uhrzeit des Abrufs, aufgerufene Route, Browsertyp/Betriebssystem und übertragene Datenmenge. Diese Daten werden zur Systemsicherheit und Abwehr von Angriffen (z.B. Brute-Force-Sperren) verarbeitet.</p>
+          </div>
+          <div class="grid-card">
+            <h3>Gaming & Shop</h3>
+            <p>Gesammelte virtuelle Münzen (Coins), erworbene Shop-Artikel, Login-Streaks sowie freigeschaltete Erfolge. Diese dienen der Motivation und Gamification innerhalb der geschlossenen Gruppe.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 3 -->
+      <section>
+        <div class="section-title">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" d="M7.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 7.08a2.062 2.062 0 000 2.917m0 0L9 11.586m1.582-1.588h.008c.504 0 .997.206 1.353.572a1.875 1.875 0 010 2.652l-3.7 3.7a2.062 2.062 0 01-2.916 0L2.91 14.51a2.062 2.062 0 010-2.917l3.7-3.7a1.875 1.875 0 012.652 0z"></path></svg>
+          <h2>3. Biometrische Daten (Android App & Passkeys)</h2>
+        </div>
+        <p>
+          Die Vereinsrunde App unterstützt moderne, kennwortlose Logins mittels WebAuthn (Passkeys) im Browser sowie die optionale Absicherung des App-Starts per Fingerabdruck oder Gesichtserkennung in der nativen Android-App.
+        </p>
+        <div class="highlight-box">
+          <strong>Wichtig:</strong> Zu keinem Zeitpunkt werden biometrische Rohdaten (wie Ihr Fingerabdruck oder Ihr Gesichtsmuster) an unsere Server gesendet, dort gespeichert oder verarbeitet. Die biometrische Verifikation erfolgt vollständig lokal und hardwareverschlüsselt durch das Betriebssystem Ihres Gerätes (Android BiometricPrompt). Unsere App erhält lediglich eine kryptografische Bestätigung über die erfolgreiche Authentifizierung.
+        </div>
+      </section>
+
+      <!-- Section 4 -->
+      <section>
+        <div class="section-title">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99"></path></svg>
+          <h2>4. Cookies, Offline-Speicher & Push-Meldungen</h2>
+        </div>
+        
+        <h3 style="font-size: 0.875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; margin: 1rem 0 0.5rem 0; color: var(--color-text);">Sicherheitscookies (JWT)</h3>
+        <p>Wir nutzen technisch notwendige Cookies, um Ihre Sitzung aufrechtzuerhalten. Das Authentifizierungs-Token (JWT) wird als verifiziertes, nicht per JavaScript auslesbares Cookie (HttpOnly, Secure, SameSite) übertragen.</p>
+
+        <h3 style="font-size: 0.875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; margin: 1rem 0 0.5rem 0; color: var(--color-text);">Offline-Daten & PWA</h3>
+        <p>Um die Funktionsfähigkeit im Offline-Modus zu ermöglichen, speichert die Anwendung statische Assets und Eventdaten lokal auf Ihrem Gerät (IndexedDB, LocalStorage, Cache Storage). Sie können diese Daten jederzeit über die Einstellungen Ihres Browsers löschen.</p>
+
+        <h3 style="font-size: 0.875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; margin: 1rem 0 0.5rem 0; color: var(--color-text);">Firebase & Push-Mitteilungen</h3>
+        <p>Für den Versand von wichtigen Benachrichtigungen (z.B. neue Events, dringende Nachrichten) verwenden wir Web-Push bzw. Firebase Cloud Messaging. Hierfür wird ein anonymisierter Geräte-Token (Push-Token) auf unseren Servern gespeichert. Dieser Token wird ausschließlich zum Zweck der Nachrichtenübermittlung genutzt und verfällt bzw. wird gelöscht, wenn Sie Benachrichtigungen in den App-Einstellungen oder Systemeinstellungen deaktivieren.</p>
+      </section>
+
+      <!-- Section 5 -->
+      <section>
+        <div class="section-title">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z"></path><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+          <h2>5. Google Sign-In & Drittanbieter-Integrationen</h2>
+        </div>
+        
+        <h3 style="font-size: 0.875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; margin: 0 0 0.5rem 0; color: var(--color-text);">Google Login</h3>
+        <p>Wenn Sie sich über die Google-Schaltfläche anmelden, verifizieren wir Ihre Identität über Google Identity Services. Dabei erhalten wir von Google Ihren Namen, Ihre E-Mail-Adresse und Ihr Profilbild. Es findet kein Tracking Ihres App-Verhaltens durch Google über unsere Infrastruktur statt.</p>
+
+        <h3 style="font-size: 0.875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; margin: 1rem 0 0.5rem 0; color: var(--color-text);">Wetterdaten & Karten</h3>
+        <p>Für die Anzeige von Wetterdaten und Standorten auf Karten laden wir Daten von Open-Meteo und OpenStreetMap. Dabei wird Ihre IP-Adresse an diese Dienste übertragen, um den Standort für die Karte oder das Wetter anzuzeigen. Es werden jedoch keine personenbezogenen Identifikatoren wie Ihr Name oder Benutzername an diese Server gesendet.</p>
+      </section>
+
+      <!-- Section 6 -->
+      <section>
+        <div class="section-title">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.57-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z"></path></svg>
+          <h2>6. Ihre Rechte gemäß DSGVO</h2>
+        </div>
+        <p>Als betroffene Person haben Sie folgende gesetzliche Rechte gegenüber dem Verantwortlichen:</p>
+        <ul>
+          <li><strong>Auskunftsrecht (Art. 15 DSGVO):</strong> Sie können Auskunft darüber verlangen, ob und welche personenbezogenen Daten wir über Sie speichern.</li>
+          <li><strong>Berichtigungsrecht (Art. 16 DSGVO):</strong> Sie können die sofortige Berichtigung unrichtiger oder Vervollständigung unvollständiger Daten verlangen.</li>
+          <li><strong>Löschungsrecht (Art. 17 DSGVO):</strong> Sie haben das Recht, die Löschung Ihrer Daten zu verlangen (z.B. bei Austritt aus der Organisation).</li>
+          <li><strong>Einschränkung der Verarbeitung (Art. 18 DSGVO):</strong> Sie können die Einschränkung der Verarbeitung verlangen, falls die Richtigkeit der Daten bestritten wird.</li>
+          <li><strong>Datenübertragbarkeit (Art. 20 DSGVO):</strong> Sie können verlangen, Ihre Daten in einem strukturierten, gängigen Format zu erhalten.</li>
+          <li><strong>Widerspruchsrecht (Art. 21 DSGVO):</strong> Sie können jederzeit gegen die zukünftige Verarbeitung Ihrer Daten widersprechen.</li>
+        </ul>
+      </section>
+
+    </div>
+
+    <footer>
+      Stand dieser Datenschutzerklärung: <span id="current-date"></span><br>
+      Vereinsrunde &bull; Alle Rechte vorbehalten.
+    </footer>
+  </div>
+
+  <script>
+    document.getElementById('current-date').textContent = new Date().toLocaleDateString('de-DE');
+  </script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Vereinsrunde</string>
+    <string name="test_origin_missing">Für diesen Testbuild ist noch keine Vereinsrunde-Serveradresse hinterlegt.</string>
+    <string name="reload">Erneut laden</string>
+</resources>
