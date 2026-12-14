@@ -1085,6 +1085,33 @@ db.prepare(`
   WHERE username_key IS NULL OR name_key IS NULL
 `).run();
 
+// Alte Katalog-ID. Der Name bleibt „Waldläufer“, deshalb schlägt ein
+// INSERT der neuen ID am Unique-Index (type, name) fehl und der Drop-Seed
+// verletzt danach den Fremdschlüssel.
+try {
+  const hasOldItem = db.prepare("SELECT 1 AS ok FROM shop_items WHERE id = 'wald_jaeger'").get();
+  const hasNewItem = db.prepare("SELECT 1 AS ok FROM shop_items WHERE id = 'waldlaeufer'").get();
+  if (hasOldItem && !hasNewItem) {
+    db.pragma('foreign_keys = OFF');
+    db.transaction(() => {
+      db.prepare("UPDATE shop_items SET id = 'waldlaeufer' WHERE id = 'wald_jaeger'").run();
+      const repoint = [
+        "UPDATE shop_drops SET item_id = 'waldlaeufer' WHERE item_id = 'wald_jaeger'",
+        "UPDATE person_purchases SET item_id = 'waldlaeufer' WHERE item_id = 'wald_jaeger'",
+        "UPDATE persons SET equipped_title_item_id = 'waldlaeufer' WHERE equipped_title_item_id = 'wald_jaeger'",
+        "UPDATE persons SET shop_goal_item_id = 'waldlaeufer' WHERE shop_goal_item_id = 'wald_jaeger'",
+        "UPDATE shop_trades SET from_item_id = 'waldlaeufer' WHERE from_item_id = 'wald_jaeger'",
+        "UPDATE shop_trades SET to_item_id = 'waldlaeufer' WHERE to_item_id = 'wald_jaeger'",
+      ];
+      for (const sql of repoint) db.exec(sql);
+    })();
+    db.pragma('foreign_keys = ON');
+  }
+} catch (error) {
+  try { db.pragma('foreign_keys = ON'); } catch { /* pragma bleibt wie gesetzt */ }
+  console.error('[DB] Umbenennung waldlaeufer fehlgeschlagen:', error);
+}
+
 const seedShopItem = db.prepare(`
   INSERT OR IGNORE INTO shop_items
     (id, type, name, description, cost, level_required, template_key, sort_order, is_active, admin_only, rarity)
