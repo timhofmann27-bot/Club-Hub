@@ -146,7 +146,7 @@ Erstellt `backups/data-<timestamp>.db`, beh"alt die letzten 10 Backups.
 
 ## Club-Hub (echte Artikel)
 
-Verkauft echte JT-Artikel (Sticker, Anstecker, Shirts …); die App nimmt nur Bestellungen auf, **bezahlt wird bei der Abholung**.
+Verkauft echte Artikel (Sticker, Anstecker, Shirts …); die App nimmt nur Bestellungen auf, **bezahlt wird bei der Abholung**.
 - **Ablauf:** Mitglied bestellt verbindlich (optional Coins als Rabatt) → Bestellungen sammeln sich offen → Verwaltung schließt eine Sammelbestellung ab (Druckliste/CSV) → „Ware ist da“ mit Ausgabe-Aktion (In-App + Push an alle Besteller) → auf der Aktionsseite „Shop-Abholungen“ bezahlt/abgeholt abhaken. Storno nur durch die Verwaltung, eingesetzte Coins werden zurückgebucht.
 - **Eine Shop-Seite** `/shop` (`src/pages/ShopPage.tsx`): Reiter Artikel · Meine Bestellungen, für Admins zusätzlich Bestellungen (`src/components/merch/ShopOrdersAdmin.tsx`) und Coins (`ShopSettingsAdmin.tsx`). Die frühere Seite `/admin/shop` leitet auf `/shop?tab=bestellungen` um.
 - **API:** `src/api/routes/merch.ts`, eingehängt unter `/api/public/merch` und `/api/admin/merch` (vor `/public` bzw. `/admin`).
