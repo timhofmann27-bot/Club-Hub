@@ -34,6 +34,12 @@ docker compose up -d --build vereinsrunde-app
 
 Die Beispielpfade müssen auf dem Zielserver vorhanden sein. Docker bindet den Dienst lokal an Port 3001. Das mitgelieferte `Caddyfile` verbindet ihn mit der Domain aus `VEREINSRUNDE_DOMAIN`. DNS und die HTTPS-Erreichbarkeit müssen auf das Zielsystem zeigen. Falls der lokale Port angepasst wird, muss `VEREINSRUNDE_HTTP_PORT` sowohl für Compose als auch für Caddy denselben Wert haben.
 
+## Betrieb
+
+Die laufende Instanz auf dem Strato-Server (`ch.hofmannsys.de`) steht in
+[docs/DEPLOY.md](docs/DEPLOY.md): Pfade, Caddy-Block, Update-Skript, Backups
+und der Ablauf für neue APK-Releases.
+
 ## Lizenz
 
 Der Projektcode steht unter der [MIT-Lizenz](LICENSE). Mitgelieferte Drittkomponenten behalten ihre eigenen Lizenzbedingungen.
