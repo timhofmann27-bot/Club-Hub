@@ -296,7 +296,7 @@ export default function OnboardingWizard({
       subtitle: 'Direkt auf das Handy',
       icon: <Smartphone className="w-5 h-5 text-accent" />,
       messages: [
-        { from: 'system', text: 'Du kannst Vereinsrunde wie eine App auf dem Startbildschirm speichern.', icon: <Smartphone className="w-4 h-4" /> },
+        { from: 'system', text: 'Du kannst Club-Hub wie eine App auf dem Startbildschirm speichern.', icon: <Smartphone className="w-4 h-4" /> },
         { from: 'system', text: 'So erreichst du Aktionen, Pinnwand und Benachrichtigungen ohne Browser-Umweg.', icon: <Smartphone className="w-4 h-4" /> },
         ...(pwaInstalled
           ? [{ from: 'user' as const, text: 'Bereits installiert.', icon: <Check className="w-4 h-4" /> }]

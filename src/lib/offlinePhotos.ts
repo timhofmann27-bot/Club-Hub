@@ -2,7 +2,7 @@
  * Offline-Foto-Upload-Queue.
  *
  * Fotos sind Blobs — zu groß für localStorage. Deshalb landet die Warteschlange
- * in IndexedDB (`jt-orga-photos` / `uploads`). Wird ein Upload bei fehlender
+ * in IndexedDB (`club-hub-photos` / `uploads`). Wird ein Upload bei fehlender
  * Verbindung angestoßen, wird das komprimierte Blob hier zwischengespeichert
  * und beim nächsten Online-Moment still nachgesendet (siehe offlinePhotosSync).
  *
@@ -10,7 +10,7 @@
  * Netzwerkfehler/5xx bleiben stehen und werden später erneut versucht.
  */
 
-const DB_NAME = 'jt-orga-photos';
+const DB_NAME = 'club-hub-photos';
 const STORE = 'uploads';
 
 export interface PhotoUpload {

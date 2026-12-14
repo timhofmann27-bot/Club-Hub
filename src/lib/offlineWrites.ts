@@ -14,7 +14,7 @@
  *   401/403/5xx bleiben in der Queue und werden später erneut versucht.
  */
 
-const QUEUE_KEY = 'jt-orga-offline-writes-v1';
+const QUEUE_KEY = 'club-hub-offline-writes-v1';
 
 /** window-Event, das nach einem erfolgreichen Sync gefeuert wird. */
 export const OFFLINE_WRITES_SYNCED_EVENT = 'jt-offline-writes-synced';

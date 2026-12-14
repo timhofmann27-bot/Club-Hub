@@ -1,9 +1,9 @@
-# Vereinsrunde für Android
+# Club-Hub für Android
 
-Die Android-App öffnet eine Vereinsrunde-Instanz über HTTPS. Sie bietet eine lokale Gerätesperre per Biometrie oder Geräte-PIN und einen QR-Check-in mit Kamerazugriff. Die Web-App benötigt weiterhin eine Anmeldung. Außerhalb der konfigurierten Instanz öffnet die App HTTPS-Links im Systembrowser.
+Die Android-App öffnet eine Club-Hub-Instanz über HTTPS. Sie bietet eine lokale Gerätesperre per Biometrie oder Geräte-PIN und einen QR-Check-in mit Kamerazugriff. Die Web-App benötigt weiterhin eine Anmeldung. Außerhalb der konfigurierten Instanz öffnet die App HTTPS-Links im Systembrowser.
 
-- Paket für Google Play: `app.vereinsrunde.mobile`
-- Paket für Debug-Installationen: `app.vereinsrunde.mobile.debug`
+- Paket für Google Play: `app.clubhub.mobile`
+- Paket für Debug-Installationen: `app.clubhub.mobile.debug`
 - Android 9 oder neuer, kompiliert für Android API 36
 
 ## Debug-Build
@@ -18,7 +18,7 @@ Der lokale Debug-Build zeigt ohne Serverkonfiguration einen Hinweis. Für einen 
 
 ## Signiertes Android App Bundle
 
-Für Play App Signing einen eigenen Upload-Schlüssel für Vereinsrunde verwenden. Die lokale Datei `android-biometric/keystore.properties` wird von Git ignoriert. In dieser Datei die vier Felder `storeFile`, `storePassword`, `keyAlias` und `keyPassword` hinterlegen. `storeFile` kann relativ zum Android-Projekt oder absolut sein. Upload-Schlüssel und Passwörter außerhalb des Repositorys verwahren.
+Für Play App Signing einen eigenen Upload-Schlüssel für Club-Hub verwenden. Die lokale Datei `android-biometric/keystore.properties` wird von Git ignoriert. In dieser Datei die vier Felder `storeFile`, `storePassword`, `keyAlias` und `keyPassword` hinterlegen. `storeFile` kann relativ zum Android-Projekt oder absolut sein. Upload-Schlüssel und Passwörter außerhalb des Repositorys verwahren.
 
 Mit produktiver `VEREINSRUNDE_WEB_ORIGIN` und der lokalen Signierkonfiguration:
 

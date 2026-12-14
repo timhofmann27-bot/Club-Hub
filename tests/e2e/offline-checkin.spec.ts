@@ -64,7 +64,7 @@ test.describe('Offline-Checkin (H2)', () => {
 
     // Queue-Eintrag vorhanden
     const queue = await page.evaluate(() =>
-      JSON.parse(localStorage.getItem('jt-orga-checkin-queue-v1') || '[]')
+      JSON.parse(localStorage.getItem('club-hub-checkin-queue-v1') || '[]')
     );
     expect(queue.length).toBe(1);
     expect(queue[0].eventId).toBe(eventId);
@@ -76,7 +76,7 @@ test.describe('Offline-Checkin (H2)', () => {
     await expect
       .poll(
         async () =>
-          page.evaluate(() => JSON.parse(localStorage.getItem('jt-orga-checkin-queue-v1') || '[]').length),
+          page.evaluate(() => JSON.parse(localStorage.getItem('club-hub-checkin-queue-v1') || '[]').length),
         { timeout: 10000 }
       )
       .toBe(0);

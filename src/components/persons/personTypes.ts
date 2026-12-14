@@ -36,7 +36,7 @@ export interface Person {
   };
   equipped_title?: string | null;
   equipped_calling_card?: string | null;
-  jaeger_coins?: number;
+  coins?: number;
   skill_level?: string;
   interests?: string;
 }

@@ -4,10 +4,10 @@ Dieser Ordner ist die lokale Ablage fuer exportierte Android-Builds. Im Git-Repo
 
 ## Erwartete Dateien
 
-- `jt-orga-biometric-debug.apk` fuer lokale Tests
-- `jt-orga-release-v*.apk` fuer lokal signierte Release-Tests
-- `jt-orga-playstore-release-v*.aab` fuer Uploads in die Play Console
-- `jt-orga-upload-certificate.pem` fuer Play App Signing
+- `club-hub-biometric-debug.apk` fuer lokale Tests
+- `club-hub-release-v*.apk` fuer lokal signierte Release-Tests
+- `club-hub-playstore-release-v*.aab` fuer Uploads in die Play Console
+- `club-hub-upload-certificate.pem` fuer Play App Signing
 
 ## Wichtige Regeln
 

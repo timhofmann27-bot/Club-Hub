@@ -170,7 +170,7 @@ export default function AdminLayout() {
             >
               <Menu className="h-6 w-6" />
             </button>
-            <Link to="/" className="flex min-h-11 min-w-0 items-center gap-2.5" aria-label="Vereinsrunde Startseite">
+            <Link to="/" className="flex min-h-11 min-w-0 items-center gap-2.5" aria-label="Club-Hub Startseite">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border-strong bg-surface sm:h-11 sm:w-11">
                 <img
                   src="/jt-logo.webp"
@@ -184,7 +184,7 @@ export default function AdminLayout() {
                 />
               </span>
               <span className="flex min-w-0 flex-col">
-                <span className="bc-headline truncate text-xl text-text sm:text-[1.375rem]">Vereinsrunde</span>
+                <span className="bc-headline truncate text-xl text-text sm:text-[1.375rem]">Club-Hub</span>
               </span>
             </Link>
             <nav className="ml-4 hidden items-center gap-1 border-l border-border pl-4 lg:flex" aria-label="Hauptnavigation">
@@ -220,8 +220,8 @@ export default function AdminLayout() {
                 type="button"
                 onClick={() => navigate('/profil')}
                 className="group flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md transition-colors hover:bg-surface-elevated md:justify-start md:border md:border-border md:bg-surface-muted md:pl-1.5 md:pr-2.5"
-                title={`Mein Profil · ${currentUser.jaeger_coins ?? 0} Punkte`}
-                aria-label={`Mein Profil, ${currentUser.jaeger_coins ?? 0} Punkte`}
+                title={`Mein Profil · ${currentUser.coins ?? 0} Punkte`}
+                aria-label={`Mein Profil, ${currentUser.coins ?? 0} Punkte`}
               >
                 <Avatar
                   name={currentUser.username}
@@ -230,7 +230,7 @@ export default function AdminLayout() {
                   className="h-7 w-7 text-micro"
                 />
                 <span className="hidden items-baseline gap-1.5 md:flex">
-                  <span className="bc-number text-sm text-text">{currentUser.jaeger_coins ?? 0}</span>
+                  <span className="bc-number text-sm text-text">{currentUser.coins ?? 0}</span>
                   <span className="font-display text-micro font-bold uppercase tracking-[0.1em] text-text-dim">Pkt.</span>
                 </span>
               </button>

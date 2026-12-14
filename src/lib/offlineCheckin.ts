@@ -6,7 +6,7 @@
  * Duplikate werden über den HMAC-Token + eventId verhindert.
  */
 
-const QUEUE_KEY = 'jt-orga-checkin-queue-v1';
+const QUEUE_KEY = 'club-hub-checkin-queue-v1';
 
 export interface PendingCheckin {
   eventId: number;

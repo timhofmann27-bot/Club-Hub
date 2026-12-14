@@ -3,8 +3,8 @@ import type { EventFormData } from '../types';
 
 // Legacy- und Per-Edit-Schlüssel. Der Legacy-Key bleibt für neue Events,
 // damit früher gespeicherte Entwürfe beim Upgrade nicht verloren gehen.
-const EVENT_DRAFT_KEY = 'jt-orga-event-draft-v1';
-const EDIT_DRAFT_PREFIX = 'jt-orga-event-draft-edit:';
+const EVENT_DRAFT_KEY = 'club-hub-event-draft-v1';
+const EDIT_DRAFT_PREFIX = 'club-hub-event-draft-edit:';
 
 interface EventDraft {
   form: EventFormData;

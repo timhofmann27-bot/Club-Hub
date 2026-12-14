@@ -72,8 +72,8 @@ interface CoinTx { id: number; amount: number; kind: string; note: string | null
 const TX_LABEL: Record<string, string> = {
   earn_login: 'Täglicher Bonus',
   earn_checkin: 'Check-in bei einer Aktion',
-  spend_merch: 'JT-Shop Bestellung',
-  refund_merch: 'Storno JT-Shop',
+  spend_merch: 'Club-Hub Bestellung',
+  refund_merch: 'Storno Club-Hub',
 };
 
 const CART_KEY = 'jt-merch-cart-v1';
@@ -340,9 +340,9 @@ export default function ShopPage() {
   return (
     <div className={cn('mx-auto max-w-2xl', cartCount > 0 && 'pb-20')}>
       <PageHeader
-        eyebrow="JT-Shop"
+        eyebrow="Club-Hub"
         title="Shop"
-        subtitle="Echte JT-Artikel – gesammelt bestellt, abgeholt bei unseren Aktionen."
+        subtitle="Echte Artikel – gesammelt bestellt, abgeholt bei den Terminen."
       />
 
       <Panel padding="sm" className="mt-4">

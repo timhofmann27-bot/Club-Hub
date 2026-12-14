@@ -4,7 +4,7 @@ import test from 'node:test';
 import { SHOP_THEME_CLASSES } from '../src/lib/shopTheme.ts';
 
 /**
- * Wächter für das Farbsystem (JT Broadcast 2.0).
+ * Wächter für das Farbsystem (Club-Hub).
  *
  * Liest die Tokens direkt aus src/index.css und prüft für den Standard
  * (Ember) und jedes Shop-Theme:
@@ -77,7 +77,7 @@ function contrast(a: string, b: string): number {
 
 const defaults = colorTokens(blockBody(css, css.indexOf('{', css.indexOf('@theme'))));
 const palettes: Array<[string, Palette]> = [
-  ['Vereinsrunde (hell)', defaults],
+  ['Club-Hub (hell)', defaults],
   ...SHOP_THEME_CLASSES.map((cls): [string, Palette] => [cls, themeBlock(`.${cls}`)]),
 ];
 

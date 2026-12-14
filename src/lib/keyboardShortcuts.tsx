@@ -4,8 +4,8 @@ import { triggerHaptic } from './haptics';
 import { navShortcuts } from './navigation.ts';
 import { useAuth } from '../contexts/AuthContext';
 
-export const SHORTCUTS_OPEN_EVENT = 'jt-orga:shortcuts-open';
-export const NOTIFICATIONS_OPEN_EVENT = 'jt-orga:notifications-open';
+export const SHORTCUTS_OPEN_EVENT = 'club-hub:shortcuts-open';
+export const NOTIFICATIONS_OPEN_EVENT = 'club-hub:notifications-open';
 
 interface Shortcut {
   key: string;

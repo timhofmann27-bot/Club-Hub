@@ -52,7 +52,7 @@ test('offlineDashboard: kein Cache → null', () => {
 test('offlineDashboard: korruptes JSON → null statt Crash', () => {
   const ls = makeLocalStorage();
   (globalThis as any).localStorage = ls;
-  ls.setItem('jt-orga-dashboard-cache-v2', '{kaputt');
+  ls.setItem('club-hub-dashboard-cache-v2', '{kaputt');
   assert.equal(loadDashboardCache(), null);
   delete (globalThis as any).localStorage;
 });
@@ -60,7 +60,7 @@ test('offlineDashboard: korruptes JSON → null statt Crash', () => {
 test('offlineDashboard: falsche Struktur (keine invitations) → null', () => {
   const ls = makeLocalStorage();
   (globalThis as any).localStorage = ls;
-  ls.setItem('jt-orga-dashboard-cache-v2', JSON.stringify({ savedAt: 'x', user: null }));
+  ls.setItem('club-hub-dashboard-cache-v2', JSON.stringify({ savedAt: 'x', user: null }));
   assert.equal(loadDashboardCache(), null);
   delete (globalThis as any).localStorage;
 });

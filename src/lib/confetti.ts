@@ -7,7 +7,7 @@ import { accentColor, textColor } from './themeColors.ts';
  * Legendär: Gold-/Amber-Feuerwerk von beiden Seiten.
  * Episch: Violetter Sternenregen.
  * Selten: Eisblauer Partikel-Burst.
- * Gewöhnlich: JT-Ember-Oranger Funkenregen.
+ * Gewöhnlich: oranger Funkenregen.
  */
 export function celebratePurchase(rarity: ShopRarity = 'common') {
   if (typeof window === 'undefined') return;

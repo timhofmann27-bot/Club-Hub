@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Vereinsrunde"
+rootProject.name = "Club-Hub"
 include ":app"

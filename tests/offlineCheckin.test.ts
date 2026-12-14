@@ -60,9 +60,9 @@ test('offlineCheckin: leere/korrupte Queue → [] statt Crash', () => {
   const ls = makeLocalStorage();
   (globalThis as any).localStorage = ls;
   assert.deepEqual(getPendingCheckins(), []);
-  ls.setItem('jt-orga-checkin-queue-v1', '{kaputt');
+  ls.setItem('club-hub-checkin-queue-v1', '{kaputt');
   assert.deepEqual(getPendingCheckins(), []);
-  ls.setItem('jt-orga-checkin-queue-v1', JSON.stringify({ not: 'an array' }));
+  ls.setItem('club-hub-checkin-queue-v1', JSON.stringify({ not: 'an array' }));
   assert.deepEqual(getPendingCheckins(), []);
   delete (globalThis as any).localStorage;
 });

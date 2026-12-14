@@ -1,7 +1,7 @@
 import { Check, Clock, HelpCircle, X, type LucideIcon } from 'lucide-react';
 
 /**
- * Zentrale Darstellung des Rückmelde-Status (JT Broadcast 2.0).
+ * Zentrale Darstellung des Rückmelde-Status (Club-Hub).
  *
  * Vorher hatte jede Seite ihr eigenes Vokabular („Zusage / Dabei /
  * Zugesagt / Du bist dabei", „Absage / Abgesagt / Nein") und eigene

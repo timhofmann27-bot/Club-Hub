@@ -10,7 +10,7 @@
  * synchronisiert wird immer der aktuelle Stand.
  */
 
-const QUEUE_KEY = 'jt-orga-rsvp-queue-v1';
+const QUEUE_KEY = 'club-hub-rsvp-queue-v1';
 
 export interface PendingRsvp {
   token: string;

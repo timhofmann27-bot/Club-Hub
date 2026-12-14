@@ -27,8 +27,8 @@ test('VapidPkHashMismatch wird verworfen', () => {
 
 test('push.ts nutzt keine .local-VAPID-Subject-Adresse', () => {
   const src = readFileSync(path.join(repoRoot, 'src/api/routes/push.ts'), 'utf8');
-  assert.equal(src.includes('jt-orga.local'), false);
+  assert.equal(src.includes('club-hub.local'), false);
   assert.match(src, /process\.env\.VAPID_SUBJECT/);
-  assert.doesNotMatch(src, /@jt-orga\.pro/);
+  assert.doesNotMatch(src, /@club-hub\.pro/);
   assert.equal(src.includes('isGonePushSubscription'), true);
 });

@@ -1,6 +1,6 @@
-# Vereinsrunde
+# Club-Hub
 
-Vereinsrunde ist eine Web-App für Sportteams, Vereine und andere feste Gruppen. Mitglieder sehen ihre Termine, sagen zu oder ab und tauschen sich an der Pinnwand aus. Die Verwaltung organisiert Termine, Einladungen und Mitglieder.
+Club-Hub ist eine Web-App für Sportteams, Vereine und andere feste Gruppen. Mitglieder sehen ihre Termine, sagen zu oder ab und tauschen sich an der Pinnwand aus. Die Verwaltung organisiert Termine, Einladungen und Mitglieder.
 
 ## Lokale Entwicklung
 
@@ -18,9 +18,9 @@ Der Web-Start prüft die Datenbank über `GET /api/health/ready`.
 
 ## Umfang
 
-Der Web- und PWA-Auftritt ist für Vereinsrunde gestaltet. Shop und Strafenkatalog sind aus der Hauptnavigation ausgeblendet. Die bisherigen Module und API-Endpunkte sind weiterhin im Quellcode vorhanden.
+Der Web- und PWA-Auftritt ist für Club-Hub gestaltet. Shop und Strafenkatalog sind aus der Hauptnavigation ausgeblendet. Die bisherigen Module und API-Endpunkte sind weiterhin im Quellcode vorhanden.
 
-Die Android-App hat eine eigene Paketkennung und lädt eine explizit konfigurierte Vereinsrunde-Instanz. Für den Play-Store-Release sind eine produktive HTTPS-Adresse und ein eigener Upload-Schlüssel nötig. [Android-Build](android-biometric/README.md) · [Play-Store-Eintrag und Freigabe](android-biometric/PLAYSTORE.md)
+Die Android-App hat eine eigene Paketkennung und lädt eine explizit konfigurierte Club-Hub-Instanz. Für den Play-Store-Release sind eine produktive HTTPS-Adresse und ein eigener Upload-Schlüssel nötig. [Android-Build](android-biometric/README.md) · [Play-Store-Eintrag und Freigabe](android-biometric/PLAYSTORE.md)
 
 ## Web-Backend für Android
 

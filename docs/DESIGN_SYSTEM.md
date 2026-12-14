@@ -1,4 +1,4 @@
-# JT Broadcast 2.0 – Designsystem
+# Club-Hub – Designsystem
 
 Ein Designsystem für die ganze App: Mitglieder, Login/Registrierung und
 Verwaltung. Bildsprache „Sendung“: Laufband, Anzeigetafeln, Farbblöcke,

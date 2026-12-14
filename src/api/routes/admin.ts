@@ -729,7 +729,7 @@ adminRouter.put('/events/:id/invites/:inviteId/status', (req, res) => {
 adminRouter.get('/persons', requireFullAdmin, (req, res) => {
   const persons = db.prepare(`
     SELECT 
-      p.id, p.name, p.username, p.email, p.notes, p.created_at, p.equipped_title, p.equipped_calling_card, p.jaeger_coins,
+      p.id, p.name, p.username, p.email, p.notes, p.created_at, p.equipped_title, p.equipped_calling_card, p.coins,
       CASE WHEN ${HAS_APP_ACCOUNT_SQL} THEN 1 ELSE 0 END AS has_profile
     FROM persons p
     WHERE p.deleted_at IS NULL
@@ -1572,7 +1572,7 @@ adminRouter.put('/settings', requireFullAdmin, async (req: any, res) => {
 adminRouter.get('/2fa/setup', requireFullAdmin, (req: any, res) => {
   try {
     const secret = generateSecretBase32(20);
-    const otpauthUrl = `otpauth://totp/Vereinsrunde:${encodeURIComponent(req.admin.username)}?secret=${secret}&issuer=Vereinsrunde`;
+    const otpauthUrl = `otpauth://totp/Club-Hub:${encodeURIComponent(req.admin.username)}?secret=${secret}&issuer=Club-Hub`;
     res.json({ secret, otpauthUrl });
   } catch (e) {
     res.status(500).json({ error: 'Fehler beim Generieren der 2FA-Einrichtung' });

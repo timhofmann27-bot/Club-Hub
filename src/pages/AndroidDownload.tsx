@@ -43,7 +43,7 @@ export default function AndroidDownload() {
 
         <PageHeader
           eyebrow="Android"
-          title="Vereinsrunde fürs Handy"
+          title="Club-Hub fürs Handy"
           subtitle="Direkt als APK installieren – ohne Play Store und ohne Wartezeit auf Test-Freigaben."
         />
 
@@ -90,7 +90,7 @@ export default function AndroidDownload() {
                   „Installieren“ wählen. Warnt Play Protect, „Trotzdem installieren“ antippen:
                   Die App liegt nicht im Play Store.
                 </li>
-                <li>App öffnen und mit deinem Vereinsrunde-Zugang anmelden.</li>
+                <li>App öffnen und mit deinem Club-Hub-Zugang anmelden.</li>
               </ol>
             </Panel>
 
@@ -102,7 +102,7 @@ export default function AndroidDownload() {
               {qrCode ? (
                 <img
                   src={qrCode}
-                  alt="QR-Code zum Download der Vereinsrunde-APK"
+                  alt="QR-Code zum Download der Club-Hub-APK"
                   width={512}
                   height={512}
                   className="mx-auto aspect-square w-full max-w-48 rounded-md bg-white p-2"
@@ -138,7 +138,7 @@ export default function AndroidDownload() {
               Prüfsumme der Datei
             </summary>
             <p className="mt-3 text-text-muted">
-              Nach dem Download vergleichbar mit <code className="text-micro">sha256sum Vereinsrunde.apk</code>:
+              Nach dem Download vergleichbar mit <code className="text-micro">sha256sum Club-Hub.apk</code>:
             </p>
             <p className="mt-2 break-all font-mono text-micro text-text-dim">{release.sha256}</p>
             <p className="mt-2 text-micro text-text-dim">versionCode {release.versionCode}</p>

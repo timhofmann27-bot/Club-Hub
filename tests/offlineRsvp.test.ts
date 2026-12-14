@@ -73,9 +73,9 @@ test('offlineRsvp: leere/korrupte Queue → [] statt Crash', () => {
   const ls = makeLocalStorage();
   (globalThis as any).localStorage = ls;
   assert.deepEqual(getPendingRsvps(), []);
-  ls.setItem('jt-orga-rsvp-queue-v1', '{kaputt');
+  ls.setItem('club-hub-rsvp-queue-v1', '{kaputt');
   assert.deepEqual(getPendingRsvps(), []);
-  ls.setItem('jt-orga-rsvp-queue-v1', JSON.stringify({ not: 'an array' }));
+  ls.setItem('club-hub-rsvp-queue-v1', JSON.stringify({ not: 'an array' }));
   assert.deepEqual(getPendingRsvps(), []);
   delete (globalThis as any).localStorage;
 });

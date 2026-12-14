@@ -41,7 +41,7 @@ async function startServer() {
         // iframing is a clickjacking vector — a transparent overlay can
         // trick users into clicking attacker-chosen actions.
         // (Kept "'self'" only — the previous "'self' *" was added for AI
-        // Studio iframe compatibility, but no current code embeds jt-orga
+        // Studio iframe compatibility, but no current code embeds club-hub
         // in an iframe. Re-introduce specific origins here only when a
         // verified embed use case appears.)
         frameAncestors: ["'self'"],

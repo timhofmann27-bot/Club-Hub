@@ -25,7 +25,7 @@ export const EMPTY_POLL_FORM: DatePollFormData = {
   options: POLL_DEFAULT_OPTIONS,
 };
 
-export const DAILY_POPUP_STORAGE_KEY = 'jt-orga-daily-popup-shown';
+export const DAILY_POPUP_STORAGE_KEY = 'club-hub-daily-popup-shown';
 
 export const URGENT_DEADLINE_SECONDS = 86400;
 

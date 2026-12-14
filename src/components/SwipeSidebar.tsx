@@ -85,7 +85,7 @@ export function SwipeSidebar({ isOpen, onClose }: SwipeSidebarProps) {
                   />
                 </span>
                 <span className="flex flex-col">
-                  <span className="bc-headline text-xl text-text">Vereinsrunde</span>
+                  <span className="bc-headline text-xl text-text">Club-Hub</span>
                 </span>
               </Link>
               <button

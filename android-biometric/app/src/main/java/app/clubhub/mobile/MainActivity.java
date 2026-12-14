@@ -1,4 +1,4 @@
-package app.vereinsrunde.mobile;
+package app.clubhub.mobile;
 
 import android.annotation.SuppressLint;
 import android.app.AlertDialog;
@@ -309,7 +309,7 @@ public class MainActivity extends FragmentActivity {
         settings.setAllowContentAccess(false);
         settings.setAllowFileAccess(false);
         settings.setGeolocationEnabled(false);
-        settings.setUserAgentString(settings.getUserAgentString() + " VereinsrundeAndroid/" + BuildConfig.VERSION_NAME);
+        settings.setUserAgentString(settings.getUserAgentString() + " ClubHubAndroid/" + BuildConfig.VERSION_NAME);
 
         CookieManager cookieManager = CookieManager.getInstance();
         cookieManager.setAcceptCookie(true);
@@ -441,7 +441,7 @@ public class MainActivity extends FragmentActivity {
                 WebResourceError error
         ) {
             if (request.isForMainFrame()) {
-                showError("Vereinsrunde konnte nicht geladen werden.");
+                showError("Club-Hub konnte nicht geladen werden.");
             }
         }
 

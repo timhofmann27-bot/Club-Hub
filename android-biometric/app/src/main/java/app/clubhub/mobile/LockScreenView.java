@@ -1,4 +1,4 @@
-package app.vereinsrunde.mobile;
+package app.clubhub.mobile;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
@@ -93,7 +93,7 @@ final class LockScreenView extends FrameLayout {
         ImageView appIcon = new ImageView(getContext());
         appIcon.setImageResource(R.mipmap.ic_launcher);
         appIcon.setAdjustViewBounds(true);
-        appIcon.setContentDescription("Vereinsrunde");
+        appIcon.setContentDescription("Club-Hub");
         LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(76), dp(76));
         iconParams.bottomMargin = dp(20);
         content.addView(appIcon, iconParams);
@@ -103,7 +103,7 @@ final class LockScreenView extends FrameLayout {
                 matchWidth(dp(10))
         );
         content.addView(
-                makeText("Vereinsrunde", COLOR_BUTTON_TEXT, 32, Typeface.BOLD),
+                makeText("Club-Hub", COLOR_BUTTON_TEXT, 32, Typeface.BOLD),
                 matchWidth(dp(10))
         );
 
@@ -195,7 +195,7 @@ final class LockScreenView extends FrameLayout {
                         + "melde dich mit deinem Passwort an.";
             default:
                 return "Fingerabdruck, Gesicht oder deine Gerätesperre öffnen die bestehende "
-                        + "Vereinsrunde-Sitzung. Ein Abbruch löscht deine Anmeldung nicht.";
+                        + "Club-Hub-Sitzung. Ein Abbruch löscht deine Anmeldung nicht.";
         }
     }
 

@@ -21,7 +21,7 @@ export interface ICalEvent {
 }
 
 export interface CalendarBuildOptions {
-  /** Name des Kalenders (X-WR-CALNAME), z. B. "Vereinsrunde - Max" */
+  /** Name des Kalenders (X-WR-CALNAME), z. B. "Club-Hub - Max" */
   calendarName: string;
   events: ICalEvent[];
   /** VALARM-Erinnerungen pro Event (RFC-5545 TRIGGER-Wert, z. B. "-PT24H"). */
@@ -56,7 +56,7 @@ export function buildCalendarIcs({
   let ical = '';
   ical += 'BEGIN:VCALENDAR\r\n';
   ical += 'VERSION:2.0\r\n';
-  ical += 'PRODID:-//Vereinsrunde//NONSGML Calendar Sync//DE\r\n';
+  ical += 'PRODID:-//Club-Hub//NONSGML Calendar Sync//DE\r\n';
   ical += 'CALSCALE:GREGORIAN\r\n';
   ical += 'METHOD:PUBLISH\r\n';
   ical += `X-WR-CALNAME:${escapeIcs(calendarName)}\r\n`;
@@ -79,7 +79,7 @@ export function buildCalendarIcs({
     }
 
     const summary = escapeIcs(ev.title || 'Aktion');
-    const uid = ev.uid || `event-${ev.id}@jt-orga.de`;
+    const uid = ev.uid || `event-${ev.id}@club-hub.app`;
 
     ical += 'BEGIN:VEVENT\r\n';
     ical += `UID:${uid}\r\n`;

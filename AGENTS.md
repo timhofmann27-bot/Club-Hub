@@ -1,4 +1,4 @@
-# AGENTS.md – JT Orga
+# AGENTS.md – Club-Hub
 
 Diese Datei enth"alt Build-Steps, Konventionen und architektonische Entscheidungen, die f"ur zuk"unftige Agenten relevant sind.
 
@@ -73,7 +73,7 @@ Die API war urspr"unglich ein 1219-Zeilen-Monolith in `src/api/index.ts`. Sie wu
 - Relative Pfade: `../components/...`, `../../db/index.ts`
 - Extension `.ts` wird in Imports mitgeschrieben (f"ur Node `--experimental-strip-types`)
 
-### Styling (JT Broadcast 2.0)
+### Styling (Club-Hub)
 - Tailwind CSS v4 (keine `tailwind.config.js` mehr nötig); Tokens im `@theme`-Block von `src/index.css`
 - Regeln und Tokens: `docs/DESIGN_SYSTEM.md`, Bausteine: `docs/COMPONENTS.md`
 - **Neue UI aus `src/components/ui/` bauen** (Panel, PageHeader, Button, IconButton, Input/Select/Textarea, Tabs, Sticker, Sheet, StatusCard …), keine handgebauten Karten/Modals/Tabs
@@ -144,7 +144,7 @@ node scripts/backup-db.js
 ```
 Erstellt `backups/data-<timestamp>.db`, beh"alt die letzten 10 Backups.
 
-## JT-Shop (echte Artikel)
+## Club-Hub (echte Artikel)
 
 Verkauft echte JT-Artikel (Sticker, Anstecker, Shirts …); die App nimmt nur Bestellungen auf, **bezahlt wird bei der Abholung**.
 - **Ablauf:** Mitglied bestellt verbindlich (optional Coins als Rabatt) → Bestellungen sammeln sich offen → Verwaltung schließt eine Sammelbestellung ab (Druckliste/CSV) → „Ware ist da“ mit Ausgabe-Aktion (In-App + Push an alle Besteller) → auf der Aktionsseite „Shop-Abholungen“ bezahlt/abgeholt abhaken. Storno nur durch die Verwaltung, eingesetzte Coins werden zurückgebucht.
@@ -162,7 +162,7 @@ Strikes (Punkte-Abmahnungen) sind abgeschafft. Stattdessen gibt es **Strafen**: 
 - **Katalog:** Tabelle `penalty_catalog` (Titel eindeutig, `is_active` = „Sichtbar“, `sort_order`). Die alte Spalte `points` bleibt stehen, wird aber nicht mehr gelesen/geschrieben. Admin-CRUD `/api/admin/penalty-catalog` (`requireFullAdmin`, Audit `PENALTY_CATALOG_*`), Lesen `/api/public/penalty-catalog`; Logik `src/services/penaltyCatalogService.ts`.
 - **Vergeben** nur aus dem Katalog: Knopf „Vergeben“ an aktiven Einträgen → Sheet mit `MemberMultiSelect` (`src/components/MemberMultiSelect.tsx`), Aktion und Notiz optional. `POST /api/admin/penalties` → je Person In-App-Benachrichtigung + Push (`critical`, Kategorie `penalties`), Audit `PENALTY_ISSUED`.
 - **Tabelle `penalties`:** Titel + Sachstrafe/Betrag als **Snapshot** (spätere Katalogänderungen ändern vergebene Strafen nicht, `catalog_id` → `ON DELETE SET NULL`), Notiz verschlüsselt (`encrypt`), `status` `open` → `done` („Erledigt“) bzw. `revoked` („Aufheben“ bei Fehlvergabe), `resolved_at`/`resolved_by_admin_id`. `GET /api/admin/penalties?status=open|done|all`, `PATCH /api/admin/penalties/:id` (Audit `PENALTY_STATUS`). Logik `src/services/penaltyService.ts`, Schemas `issuePenaltySchema`/`penaltyStatusSchema`.
-- **Mitglied:** `GET /api/public/my-penalties` (offen + erledigt, nie aufgehoben) → „Meine Strafen“ im Profil (`src/components/profile/MyPenaltiesPanel.tsx`) und Hinweis „Offene Strafe“ im `DashboardHeader`, solange etwas offen ist (auch im Offline-Cache, Key `jt-orga-dashboard-cache-v2`).
+- **Mitglied:** `GET /api/public/my-penalties` (offen + erledigt, nie aufgehoben) → „Meine Strafen“ im Profil (`src/components/profile/MyPenaltiesPanel.tsx`) und Hinweis „Offene Strafe“ im `DashboardHeader`, solange etwas offen ist (auch im Offline-Cache, Key `club-hub-dashboard-cache-v2`).
 - **Alte Strikes:** Tabelle `strikes` bleibt unangetastet, wird aber nirgends mehr angezeigt; alle `/strikes`-Routen, `active_strikes_count` und die Strike-Dialoge in `Persons.tsx` sind entfernt.
 - Tests: `tests/penaltyCatalog.test.ts`, `tests/penalties.test.ts`, E2E `tests/e2e/penalty-catalog.spec.ts`.
 
@@ -188,7 +188,7 @@ Nur lesend (`readonly: true`), zählt Shop-Käufe, Mystery-Box, Verkäufe, Gesch
 ```bash
 node scripts/usage-report.js                      # data/data.db, letzte 90 Tage
 node scripts/usage-report.js --days 30            # anderer Zeitraum
-docker exec jt-orga-app node scripts/usage-report.js   # im laufenden Container
+docker exec vereinsrunde-app node scripts/usage-report.js   # im laufenden Container
 ```
 
 ## Was NIEMALS ge"andert werden sollte
@@ -210,6 +210,6 @@ docker exec jt-orga-app node scripts/usage-report.js   # im laufenden Container
 7. Nachricht im Event posten
 8. In Umfrage abstimmen
 9. Strafenkatalog: als Admin Eintrag anlegen → „Vergeben“ an ein Test-Mitglied → als Mitglied Hinweis „Offene Strafe“ auf dem Dashboard und „Meine Strafen“ im Profil prüfen → als Admin im Reiter „Strafen“ „Erledigt“ (Test-Strafe danach über „Aufheben“ entfernen)
-10. JT-Shop: Testartikel bestellen (mit Coins) → als Admin unter `/shop` Reiter „Bestellungen“ Sammelbestellung abschließen → „Ware ist da“ → auf der Aktionsseite bezahlt/abgeholt abhaken (Testbestellung danach stornieren)
+10. Club-Hub: Testartikel bestellen (mit Coins) → als Admin unter `/shop` Reiter „Bestellungen“ Sammelbestellung abschließen → „Ware ist da“ → auf der Aktionsseite bezahlt/abgeholt abhaken (Testbestellung danach stornieren)
 11. Navigation: Seitenmenü als Mitglied (App + Ich) und als Admin (+ Orga-Übersicht); `/orga` lädt, alter Link `/stats` landet in der Statistik
 12. Mobile-Ansicht pr"ufen (Zoom, Touch-Targets)

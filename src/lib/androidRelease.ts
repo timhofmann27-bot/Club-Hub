@@ -14,13 +14,13 @@ const RELEASES_BASE = 'https://github.com/timhofmann27-bot/Club-Hub/releases';
 export const ANDROID_RELEASES_URL = RELEASES_BASE;
 
 /**
- * Stabile Download-URL: das Release-Asset heißt immer `Vereinsrunde.apk`,
+ * Stabile Download-URL: das Release-Asset heißt immer `Club-Hub.apk`,
  * `latest/download/…` zeigt deshalb ohne Versionsnummer auf den neuesten Build.
  * Über VITE_ANDROID_APK_URL übersteuerbar (eigener Mirror, andere Instanz).
  */
 export const ANDROID_APK_URL =
   (import.meta.env?.VITE_ANDROID_APK_URL as string | undefined)?.trim()
-  || `${RELEASES_BASE}/latest/download/Vereinsrunde.apk`;
+  || `${RELEASES_BASE}/latest/download/Club-Hub.apk`;
 
 export interface AndroidRelease {
   version: string;

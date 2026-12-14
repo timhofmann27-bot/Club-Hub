@@ -77,9 +77,9 @@ Restore: Container stoppen, `data/data.db` durch die gewählte Datei aus
 1. `android-biometric/app/build.gradle`: `versionCode`/`versionName` erhöhen.
 2. Bauen (JDK 21, nicht 27):
    `JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ANDROID_HOME=$HOME/Android/Sdk VEREINSRUNDE_WEB_ORIGIN=https://ch.hofmannsys.de ./gradlew :app:assembleRelease`
-3. Release auf GitHub anlegen und die Datei **exakt als `Vereinsrunde.apk`**
+3. Release auf GitHub anlegen und die Datei **exakt als `Club-Hub.apk`**
    anhängen — nur so bleibt
-   `https://github.com/timhofmann27-bot/Club-Hub/releases/latest/download/Vereinsrunde.apk`
+   `https://github.com/timhofmann27-bot/Club-Hub/releases/latest/download/Club-Hub.apk`
    gültig.
 4. `src/lib/androidRelease.ts` (Version, Datum, `sizeBytes`, `sha256`) und
    `tests/androidRelease.test.ts`-Lauf aktualisieren, committen, deployen.
@@ -91,7 +91,7 @@ Restore: Container stoppen, `data/data.db` durch die gewählte Datei aus
 for p in / /login /download /register-request /api/health /api/health/ready; do
   printf '%-22s ' "$p"; curl -s -o /dev/null -w '%{http_code}\n' "https://ch.hofmannsys.de$p"
 done
-curl -sIL https://github.com/timhofmann27-bot/Club-Hub/releases/latest/download/Vereinsrunde.apk | head -1
+curl -sIL https://github.com/timhofmann27-bot/Club-Hub/releases/latest/download/Club-Hub.apk | head -1
 ```
 
 Danach am Handy: `/download` öffnen, APK installieren, mit dem Admin- oder

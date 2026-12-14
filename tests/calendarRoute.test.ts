@@ -12,14 +12,14 @@ import type { Server } from 'node:http';
 
 test('GET /api/calendar/events returns the split calendar payload', async () => {
   const originalCwd = process.cwd();
-  const temporaryRoot = mkdtempSync(join(tmpdir(), 'jt-orga-calendar-route-'));
+  const temporaryRoot = mkdtempSync(join(tmpdir(), 'club-hub-calendar-route-'));
   const previousEnv = {
     JWT_SECRET: process.env.JWT_SECRET,
     DB_ENCRYPTION_KEY: process.env.DB_ENCRYPTION_KEY,
     ADMIN_PASSWORD: process.env.ADMIN_PASSWORD,
     VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY,
     VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY,
-    JT_ORGA_ALLOW_DEV_KEY: process.env.JT_ORGA_ALLOW_DEV_KEY,
+    CLUB_HUB_ALLOW_DEV_KEY: process.env.CLUB_HUB_ALLOW_DEV_KEY,
   };
   let server: Server | undefined;
 
@@ -29,7 +29,7 @@ test('GET /api/calendar/events returns the split calendar payload', async () => 
   const vapidKeys = webpush.generateVAPIDKeys();
   process.env.VAPID_PUBLIC_KEY = vapidKeys.publicKey;
   process.env.VAPID_PRIVATE_KEY = vapidKeys.privateKey;
-  process.env.JT_ORGA_ALLOW_DEV_KEY = '1';
+  process.env.CLUB_HUB_ALLOW_DEV_KEY = '1';
   process.chdir(temporaryRoot);
 
   try {

@@ -12,7 +12,7 @@ import { passwordResetRouter } from './routes/passwordReset.ts';
 export const apiRouter = baseApiRouter;
 
 // Mount modular sub-routers
-// JT-Shop zuerst, damit /admin/merch und /public/merch nicht in den
+// Club-Hub zuerst, damit /admin/merch und /public/merch nicht in den
 // allgemeinen Routern landen.
 apiRouter.use('/admin/merch', merchAdminRouter);
 apiRouter.use('/public/merch', merchPublicRouter);

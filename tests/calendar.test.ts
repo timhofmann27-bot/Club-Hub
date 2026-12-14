@@ -22,7 +22,7 @@ test('VEVENT enthält UID, Zeiten, Summary, Description, Location', () => {
   assert.ok(ics.startsWith('BEGIN:VCALENDAR\r\n'));
   assert.ok(ics.includes('X-WR-CALNAME:Jugendtreff - Max\r\n'));
   assert.ok(ics.includes('BEGIN:VEVENT\r\n'));
-  assert.ok(ics.includes('UID:event-42@jt-orga.de\r\n'));
+  assert.ok(ics.includes('UID:event-42@club-hub.app\r\n'));
   assert.ok(ics.includes('DTSTART:20260820T180000Z\r\n'));
   assert.ok(ics.includes('DTEND:20260820T210000Z\r\n')); // 3h default
   assert.ok(ics.includes('SUMMARY:Stammtisch\\, Hauptstraße 1\r\n'));
@@ -105,8 +105,8 @@ test('enthält WebCal REFRESH-INTERVAL und X-PUBLISHED-TTL Header', () => {
 test('benutzerdefinierte UID wird verwendet, wenn angegeben', () => {
   const customUidEvent: ICalEvent = {
     ...event,
-    uid: 'event-42-custom-occurrence@jt-orga.de',
+    uid: 'event-42-custom-occurrence@club-hub.app',
   };
   const ics = buildCalendarIcs({ calendarName: 'Test', events: [customUidEvent] });
-  assert.ok(ics.includes('UID:event-42-custom-occurrence@jt-orga.de\r\n'));
+  assert.ok(ics.includes('UID:event-42-custom-occurrence@club-hub.app\r\n'));
 });

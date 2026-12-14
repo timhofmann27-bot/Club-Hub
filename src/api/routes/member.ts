@@ -47,9 +47,9 @@ function getDeletionPasswordHash(req: any): string | null {
  */
 function bookCoins(personId: number, amount: number, kind: 'earn_login' | 'earn_checkin', note: string) {
   try {
-    const row = db.prepare('SELECT jaeger_coins FROM persons WHERE id = ?').get(personId) as { jaeger_coins: number } | undefined;
+    const row = db.prepare('SELECT coins FROM persons WHERE id = ?').get(personId) as { coins: number } | undefined;
     db.prepare('INSERT INTO coin_transactions (person_id, amount, kind, balance_after, note) VALUES (?, ?, ?, ?, ?)')
-      .run(personId, amount, kind, row?.jaeger_coins ?? 0, note);
+      .run(personId, amount, kind, row?.coins ?? 0, note);
   } catch (e) {
     console.warn('[coins] Buchung fehlgeschlagen:', e);
   }
@@ -303,7 +303,7 @@ publicRouter.get('/profile/:id', requirePersonAuth, (req: any, res) => {
   if (!Number.isFinite(targetId)) return res.status(400).json({ error: 'Ungültige ID' });
 
   const user = db.prepare(
-    'SELECT id, username, name, avatar_url, created_at, jaeger_coins, equipped_title, equipped_calling_card, equipped_theme, xp FROM persons WHERE id = ? AND deleted_at IS NULL'
+    'SELECT id, username, name, avatar_url, created_at, coins, equipped_title, equipped_calling_card, equipped_theme, xp FROM persons WHERE id = ? AND deleted_at IS NULL'
   ).get(targetId) as any;
   if (!user) return res.status(404).json({ error: 'Mitglied nicht gefunden' });
 
@@ -332,7 +332,7 @@ publicRouter.get('/profile/:id', requirePersonAuth, (req: any, res) => {
     name: user.name,
     avatar_url: user.avatar_url,
     created_at: user.created_at,
-    jaeger_coins: user.jaeger_coins || 0,
+    coins: user.coins || 0,
     equipped_title: user.equipped_title,
     equipped_calling_card: user.equipped_calling_card,
     equipped_theme: user.equipped_theme,
@@ -378,21 +378,21 @@ publicRouter.delete('/profile', requirePersonAuth, async (req: any, res) => {
 });
 
 publicRouter.get('/profile', requirePersonAuth, (req: any, res) => {
-  const user = db.prepare('SELECT username, name, avatar_url, email, created_at, jaeger_coins, last_login_reward_date, equipped_title, equipped_calling_card, equipped_theme, xp, sync_token, skill_level, bio, interests FROM persons WHERE id = ?').get(req.person.id) as any;
+  const user = db.prepare('SELECT username, name, avatar_url, email, created_at, coins, last_login_reward_date, equipped_title, equipped_calling_card, equipped_theme, xp, sync_token, skill_level, bio, interests FROM persons WHERE id = ?').get(req.person.id) as any;
   if (!user) return res.status(404).json({ error: 'Benutzer nicht gefunden' });
   
   const achievements = calculateAchievementsForPerson(req.person.id);
   const achievementProgress = calculateAchievementProgress(req.person.id);
   const rank = calculateRankForAchievements(achievements.length);
 
-  // Daily login reward (+20 JägerCoins, +10 XP)
+  // Daily login reward (+20 Coins, +10 XP)
   const todayStr = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
   let dailyCoinsAwarded = false;
-  let currentCoins = user.jaeger_coins || 0;
+  let currentCoins = user.coins || 0;
   let currentXp = user.xp || 0;
 
   if (user.last_login_reward_date !== todayStr) {
-    db.prepare('UPDATE persons SET jaeger_coins = jaeger_coins + ?, last_login_reward_date = ? WHERE id = ?').run(LOGIN_REWARD_COINS, todayStr, req.person.id);
+    db.prepare('UPDATE persons SET coins = coins + ?, last_login_reward_date = ? WHERE id = ?').run(LOGIN_REWARD_COINS, todayStr, req.person.id);
     bookCoins(req.person.id, LOGIN_REWARD_COINS, 'earn_login', 'Täglicher Bonus');
     awardXP(req.person.id, LOGIN_REWARD_XP);
     dailyCoinsAwarded = true;
@@ -413,7 +413,7 @@ publicRouter.get('/profile', requirePersonAuth, (req: any, res) => {
     avatar_url: user.avatar_url, 
     email: user.email, 
     created_at: user.created_at,
-    jaeger_coins: currentCoins,
+    coins: currentCoins,
     equipped_title: user.equipped_title,
     equipped_calling_card: user.equipped_calling_card,
     equipped_theme: user.equipped_theme,
@@ -1114,19 +1114,19 @@ publicRouter.post('/logout', (req, res) => {
 
 publicRouter.get('/check', requirePersonAuth, (req: any, res) => {
   const isAdmin = !!req.cookies.vereinsrunde_admin_token;
-  // Erweitere req.person um xp, jaeger_coins, equipped_title, name, avatar_url,
+  // Erweitere req.person um xp, coins, equipped_title, name, avatar_url,
   // und zähle attended events by type, damit das Level-System im Header sichtbar ist
   // und die Profil-Vitrine Titel korrekt freischalten kann.
   if (req.person?.id) {
     const stats = db.prepare(
-      'SELECT xp, jaeger_coins, equipped_title, name, avatar_url FROM persons WHERE id = ?'
+      'SELECT xp, coins, equipped_title, name, avatar_url FROM persons WHERE id = ?'
     ).get(req.person.id) as {
-      xp: number; jaeger_coins: number; equipped_title: string | null;
+      xp: number; coins: number; equipped_title: string | null;
       name: string; avatar_url: string | null;
     } | undefined;
     if (stats) {
       req.person.xp = stats.xp || 0;
-      req.person.jaeger_coins = stats.jaeger_coins || 0;
+      req.person.coins = stats.coins || 0;
       req.person.equipped_title = stats.equipped_title;
       if (!req.person.name && stats.name) req.person.name = stats.name;
       if (!req.person.avatar_url && stats.avatar_url) req.person.avatar_url = stats.avatar_url;
@@ -2007,13 +2007,13 @@ adminRouter.post('/events/:eventId/checkin/manual', (req: any, res) => {
     `).run(checkedIn ? 1 : 0, checkedIn ? new Date().toISOString() : null, eventId, personId);
 
     if (checkedIn && (!prev || prev.checked_in !== 1)) {
-      // Award 60 JägerCoins and 100 XP
-      db.prepare('UPDATE persons SET jaeger_coins = jaeger_coins + ? WHERE id = ?').run(CHECKIN_REWARD_COINS, personId);
+      // Award 60 Coins and 100 XP
+      db.prepare('UPDATE persons SET coins = coins + ? WHERE id = ?').run(CHECKIN_REWARD_COINS, personId);
       bookCoins(personId, CHECKIN_REWARD_COINS, 'earn_checkin', 'Check-in bei einer Aktion');
       awardXP(personId, CHECKIN_REWARD_XP);
     } else if (!checkedIn && prev && prev.checked_in === 1) {
-      // Deduct 60 JägerCoins (minimum 0) and 100 XP (minimum 0)
-      db.prepare('UPDATE persons SET jaeger_coins = MAX(0, jaeger_coins - ?) WHERE id = ?').run(CHECKIN_REWARD_COINS, personId);
+      // Deduct 60 Coins (minimum 0) and 100 XP (minimum 0)
+      db.prepare('UPDATE persons SET coins = MAX(0, coins - ?) WHERE id = ?').run(CHECKIN_REWARD_COINS, personId);
       bookCoins(personId, -CHECKIN_REWARD_COINS, 'earn_checkin', 'Check-in zurückgenommen');
       db.prepare('UPDATE persons SET xp = MAX(0, xp - ?) WHERE id = ?').run(CHECKIN_REWARD_XP, personId);
     }
@@ -2126,8 +2126,8 @@ publicRouter.post('/events/:eventId/checkin', (req: any, res) => {
     `).run(new Date().toISOString(), eventId, personId);
 
     if (!prev || prev.checked_in !== 1) {
-      // Award 60 JägerCoins and 100 XP
-      db.prepare('UPDATE persons SET jaeger_coins = jaeger_coins + ? WHERE id = ?').run(CHECKIN_REWARD_COINS, personId);
+      // Award 60 Coins and 100 XP
+      db.prepare('UPDATE persons SET coins = coins + ? WHERE id = ?').run(CHECKIN_REWARD_COINS, personId);
       bookCoins(personId, CHECKIN_REWARD_COINS, 'earn_checkin', 'Check-in bei einer Aktion');
       awardXP(personId, CHECKIN_REWARD_XP);
     }
@@ -2490,7 +2490,7 @@ publicRouter.get('/calendar/sync/:syncToken', (req, res) => {
             meeting_point: ev.meeting_point,
             status: ev.status,
             alarms,
-            uid: `event-${ev.id}-${inst.getTime()}@jt-orga.de`,
+            uid: `event-${ev.id}-${inst.getTime()}@club-hub.app`,
           });
         }
       } else {
@@ -2503,13 +2503,13 @@ publicRouter.get('/calendar/sync/:syncToken', (req, res) => {
           meeting_point: ev.meeting_point,
           status: ev.status,
           alarms,
-          uid: `event-${ev.id}@jt-orga.de`,
+          uid: `event-${ev.id}@club-hub.app`,
         });
       }
     }
 
     const ical = buildCalendarIcs({
-      calendarName: `Vereinsrunde - ${person.name}`,
+      calendarName: `Club-Hub - ${person.name}`,
       events: expandedEvents,
     });
 

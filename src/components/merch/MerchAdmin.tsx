@@ -13,7 +13,7 @@ import type { PhotoView } from '../../lib/merchPhoto';
 import { PhotoViewEditor, ProductPhoto } from './ProductPhoto';
 
 /**
- * Admin-Bedienung des JT-Shops direkt im Shop (Handy zuerst):
+ * Admin-Bedienung des Club-Hubs direkt im Shop (Handy zuerst):
  * Fotos hinzufügen, Preis setzen, Artikel anlegen und bearbeiten.
  */
 

@@ -9,7 +9,7 @@ function createDb() {
   db.exec(`
     CREATE TABLE persons (
       id INTEGER PRIMARY KEY, name TEXT NOT NULL, username TEXT UNIQUE, email TEXT UNIQUE, password_hash TEXT, notes TEXT,
-      avatar_url TEXT, google_email TEXT, google_id TEXT, jaeger_coins INTEGER DEFAULT 0, xp INTEGER DEFAULT 0,
+      avatar_url TEXT, google_email TEXT, google_id TEXT, coins INTEGER DEFAULT 0, xp INTEGER DEFAULT 0,
       last_login_reward_date TEXT, equipped_title TEXT, equipped_calling_card TEXT, equipped_theme TEXT,
       equipped_title_item_id TEXT, equipped_calling_card_item_id TEXT, equipped_theme_item_id TEXT, shop_goal_item_id TEXT,
       sync_token TEXT, skill_level TEXT, bio TEXT, interests TEXT, dnd_until TEXT, push_prefs TEXT,
@@ -26,7 +26,7 @@ function createDb() {
     CREATE TABLE event_messages (id INTEGER PRIMARY KEY, person_id INTEGER REFERENCES persons(id) ON DELETE CASCADE, message TEXT);
     CREATE TABLE invitees (id INTEGER PRIMARY KEY, event_id INTEGER, person_id INTEGER, name_snapshot TEXT, comment TEXT);
     CREATE TABLE merch_orders (id INTEGER PRIMARY KEY, person_id INTEGER REFERENCES persons(id) ON DELETE CASCADE, status TEXT, note TEXT);
-    INSERT INTO persons (id, name, username, email, password_hash, bio, jaeger_coins, xp, sync_token)
+    INSERT INTO persons (id, name, username, email, password_hash, bio, coins, xp, sync_token)
       VALUES (1, 'Anna Beispiel', 'anna', 'anna@example.org', 'hash', 'Hallo', 500, 300, 'tok'),
              (2, 'Ben Admin', 'ben', NULL, 'hash', NULL, 0, 0, NULL),
              (3, 'Cleo Admin', 'cleo', NULL, 'hash', NULL, 0, 0, NULL);
@@ -53,7 +53,7 @@ test('Konto löschen: persönliche Daten weg, Inhalte anonym, offene Bestellung 
   const p = db.prepare('SELECT * FROM persons WHERE id = 1').get() as any;
   assert.equal(p.name, DELETED_NAME);
   for (const f of ['username', 'email', 'password_hash', 'bio', 'sync_token']) assert.equal(p[f], null, f);
-  assert.equal(p.jaeger_coins, 0);
+  assert.equal(p.coins, 0);
   assert.ok(p.deleted_at);
 
   const count = (sql: string) => (db.prepare(sql).get() as { n: number }).n;

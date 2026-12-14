@@ -1,4 +1,4 @@
-package app.vereinsrunde.mobile;
+package app.clubhub.mobile;
 
 import android.os.Build;
 
@@ -122,7 +122,7 @@ final class BiometricGate {
         // allowed authenticators the platform supplies its own "Use PIN"
         // action and rejects a custom negative button outright.
         BiometricPrompt.PromptInfo info = new BiometricPrompt.PromptInfo.Builder()
-                .setTitle("Vereinsrunde entsperren")
+                .setTitle("Club-Hub entsperren")
                 .setSubtitle("Fingerabdruck, Gesicht oder Gerätesperre")
                 .setDescription("Deine Anmeldung bleibt gespeichert — du musst dich danach nicht erneut einloggen.")
                 .setAllowedAuthenticators(allowedAuthenticators())

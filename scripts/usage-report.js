@@ -91,13 +91,13 @@ const state = [
   ['Titel ausgerüstet', q(`SELECT COUNT(*) FROM persons WHERE equipped_title IS NOT NULL AND equipped_title != ''`)],
   ['Banner ausgerüstet', q(`SELECT COUNT(*) FROM persons WHERE equipped_calling_card IS NOT NULL AND equipped_calling_card != ''`)],
   ['Mitglieder mit XP > 0', q(`SELECT COUNT(*) FROM persons WHERE COALESCE(xp, 0) > 0`)],
-  ['Coins im Umlauf (Summe)', q(`SELECT COALESCE(SUM(jaeger_coins), 0) FROM persons`)],
+  ['Coins im Umlauf (Summe)', q(`SELECT COALESCE(SUM(coins), 0) FROM persons`)],
   ['Aktive Shop-Artikel', q(`SELECT COUNT(*) FROM shop_items WHERE is_active = 1`)],
 ];
 
 const pct = (n) => (n == null || !members ? '' : ` (${Math.round((n / members) * 100)} %)`);
 
-console.log(`\nJT Orga – Nutzungsbericht Gamification`);
+console.log(`\nClub-Hub – Nutzungsbericht Gamification`);
 console.log(`Datenbank: ${DB_FILE}`);
 console.log(`Stand: ${new Date().toLocaleString('de-DE')} · Zeitraum: letzte ${DAYS} Tage\n`);
 console.log(`Mitglieder mit App-Profil: ${fmt(members)} · davon in ${DAYS} Tagen auf Einladungen reagiert: ${fmt(activeMembers)}\n`);

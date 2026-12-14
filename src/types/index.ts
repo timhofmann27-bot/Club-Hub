@@ -188,7 +188,7 @@ export interface ProfileData {
   avatar_url?: string | null;
   equipped_title?: string | null;
   equipped_calling_card?: string | null;
-  jaeger_coins?: number;
+  coins?: number;
   dailyCoinsAwarded?: boolean;
   xp?: number;
 }

@@ -196,7 +196,7 @@ export const SHOP_TEMPLATES: readonly ShopTemplate[] = [
 
 export const DEFAULT_SHOP_ITEMS: readonly ShopItem[] = [
   { id: 'heimat_waechter', type: 'title', name: 'Heimatschützer', cost: 60, levelRequired: 1, templateKey: 'shield', sortOrder: 10, isActive: true, description: 'Das erste sichtbare Rangabzeichen: solide, bodenständig und bewusst schlicht.' },
-  { id: 'wald_jaeger', type: 'title', name: 'Waldläufer', cost: 130, levelRequired: 2, templateKey: 'forest', sortOrder: 20, isActive: true, description: 'Ein ruhiger Erfahrungsrang mit Naturbezug, der bereits nach echtem Einsatz wirkt.' },
+  { id: 'waldlaeufer', type: 'title', name: 'Waldläufer', cost: 130, levelRequired: 2, templateKey: 'forest', sortOrder: 20, isActive: true, description: 'Ein ruhiger Erfahrungsrang mit Naturbezug, der bereits nach echtem Einsatz wirkt.' },
   { id: 'titel_bergwacht', type: 'title', name: 'Bergwacht', cost: 190, levelRequired: 2, templateKey: 'bergwacht', sortOrder: 25, isActive: true, description: 'Felsfest, wachsam und verlässlich in jedem Gelände.' },
   { id: 'eichen_ritter', type: 'title', name: 'Eichenritter', cost: 260, levelRequired: 3, templateKey: 'oak', sortOrder: 30, isActive: true, description: 'Ein seltener Loyalitätsrang mit schwerer Eichenoptik und sichtbarer Profilwirkung.' },
   { id: 'alpen_gipfler', type: 'title', name: 'Gipfelstürmer', cost: 420, levelRequired: 4, templateKey: 'mountain', sortOrder: 40, isActive: true, description: 'Ein High-Tier-Titel für Mitglieder, die sich konstant einbringen.' },

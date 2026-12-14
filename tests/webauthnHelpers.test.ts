@@ -13,7 +13,7 @@ test('getWebAuthnContext uses forwarded host and https origin in production', ()
   });
 
   assert.deepEqual(ctx, {
-    rpName: 'Vereinsrunde',
+    rpName: 'Club-Hub',
     rpID: 'club.example.invalid',
     origin: 'https://club.example.invalid',
   });

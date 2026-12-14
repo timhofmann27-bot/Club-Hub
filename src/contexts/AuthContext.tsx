@@ -18,7 +18,7 @@ export interface User {
   avatar_url?: string | null;
   role?: "admin" | "member";
   xp?: number;
-  jaeger_coins?: number;
+  coins?: number;
   name?: string;
   equipped_title?: string | null;
   equipped_theme?: string | null;

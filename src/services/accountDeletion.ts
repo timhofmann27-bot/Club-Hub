@@ -113,7 +113,7 @@ export function deletePersonAccount(db: Database.Database, personId: number): De
       UPDATE persons SET
         name = ?, username = NULL, email = NULL, password_hash = NULL, notes = NULL,
         avatar_url = NULL, google_email = NULL, google_id = NULL,
-        jaeger_coins = 0, xp = 0, last_login_reward_date = NULL,
+        coins = 0, xp = 0, last_login_reward_date = NULL,
         equipped_title = NULL, equipped_calling_card = NULL, equipped_theme = NULL,
         equipped_title_item_id = NULL, equipped_calling_card_item_id = NULL, equipped_theme_item_id = NULL,
         shop_goal_item_id = NULL, sync_token = NULL, skill_level = NULL, bio = NULL, interests = NULL,

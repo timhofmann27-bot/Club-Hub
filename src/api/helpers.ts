@@ -659,7 +659,7 @@ export async function geocodeLocation(location: string): Promise<{ lat: number; 
   const timer = setTimeout(() => controller.abort(), 3000);
   try {
     const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(location)}`;
-    const res = await fetch(url, { headers: { 'User-Agent': 'Vereinsrunde/1.0' }, signal: controller.signal });
+    const res = await fetch(url, { headers: { 'User-Agent': 'Club-Hub/1.0' }, signal: controller.signal });
     const data = await res.json();
     if (data && data.length > 0) result = { lat: parseFloat(data[0].lat), lon: parseFloat(data[0].lon) };
   } catch {}

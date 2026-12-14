@@ -16,7 +16,7 @@ interface PickupOrder {
 }
 
 /**
- * JT-Shop: Abholliste einer Aktion – wer holt was ab, was ist noch zu
+ * Club-Hub: Abholliste einer Aktion – wer holt was ab, was ist noch zu
  * kassieren. Erscheint nur, wenn für diese Aktion Bestellungen bereitliegen.
  */
 export default function MerchPickupsPanel({ eventId }: { eventId: number | string }) {

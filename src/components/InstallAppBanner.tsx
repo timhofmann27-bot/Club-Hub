@@ -109,7 +109,7 @@ export default function InstallAppBanner() {
             <p className="bc-label mb-1">Tipp</p>
             <h3 id="install-banner-title" className="font-display text-lg font-bold leading-tight">App installieren</h3>
             <p className="mt-1 text-sm leading-relaxed text-text-muted">
-              Füge Vereinsrunde zum Startbildschirm hinzu — Vollbild und offline nutzbar.
+              Füge Club-Hub zum Startbildschirm hinzu — Vollbild und offline nutzbar.
             </p>
           </div>
         </div>

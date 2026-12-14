@@ -12,7 +12,7 @@ import { calcOrder, formatEuro } from '../../lib/merchPricing.ts';
 import { normalizePhotoView, MAX_PHOTO_ZOOM } from '../../lib/merchPhoto.ts';
 
 /**
- * JT-Shop mit echten Artikeln (Sticker, Anstecker, T-Shirts …).
+ * Club-Hub mit echten Artikeln (Sticker, Anstecker, T-Shirts …).
  *
  * Ablauf: Mitglieder bestellen verbindlich (optional mit Coins als Rabatt),
  * die Bestellungen sammeln sich offen. Die Verwaltung schließt eine
@@ -116,10 +116,10 @@ merchPublicRouter.get('/', requirePersonAuth, (req: any, res) => {
   const products = db.prepare(
     'SELECT * FROM merch_products WHERE is_active = 1 ORDER BY sort_order ASC, id ASC',
   ).all() as ProductRow[];
-  const person = db.prepare('SELECT jaeger_coins FROM persons WHERE id = ?').get(req.person.id) as { jaeger_coins: number } | undefined;
+  const person = db.prepare('SELECT coins FROM persons WHERE id = ?').get(req.person.id) as { coins: number } | undefined;
   res.json({
     products: products.map(mapProduct),
-    coins: person?.jaeger_coins ?? 0,
+    coins: person?.coins ?? 0,
     ...getMerchSettings(),
   });
 });
@@ -163,12 +163,12 @@ merchPublicRouter.post('/orders', requirePersonAuth, (req: any, res) => {
         return { product: p, size, qty: it.qty, unit_price_cents: p.price_cents };
       });
 
-      const person = db.prepare('SELECT jaeger_coins FROM persons WHERE id = ?').get(personId) as { jaeger_coins: number } | undefined;
+      const person = db.prepare('SELECT coins FROM persons WHERE id = ?').get(personId) as { coins: number } | undefined;
       if (!person) throw new Error('Person nicht gefunden.');
-      const calc = calcOrder(lines, coins, person.jaeger_coins ?? 0, settings.coin_rate, settings.coin_max_percent);
+      const calc = calcOrder(lines, coins, person.coins ?? 0, settings.coin_rate, settings.coin_max_percent);
 
       if (calc.coins_used > 0) {
-        const upd = db.prepare('UPDATE persons SET jaeger_coins = jaeger_coins - ? WHERE id = ? AND jaeger_coins >= ?')
+        const upd = db.prepare('UPDATE persons SET coins = coins - ? WHERE id = ? AND coins >= ?')
           .run(calc.coins_used, personId, calc.coins_used);
         if (upd.changes === 0) throw new Error('Nicht genug Coins.');
       }
@@ -186,11 +186,11 @@ merchPublicRouter.post('/orders', requirePersonAuth, (req: any, res) => {
       for (const l of lines) insItem.run(orderId, l.product.id, l.product.name, l.size, l.qty, l.unit_price_cents);
 
       if (calc.coins_used > 0) {
-        const bal = (db.prepare('SELECT jaeger_coins FROM persons WHERE id = ?').get(personId) as { jaeger_coins: number }).jaeger_coins;
+        const bal = (db.prepare('SELECT coins FROM persons WHERE id = ?').get(personId) as { coins: number }).coins;
         db.prepare(`
           INSERT INTO coin_transactions (person_id, amount, kind, ref_item_id, balance_after, note)
           VALUES (?, ?, 'spend_merch', ?, ?, ?)
-        `).run(personId, -calc.coins_used, `merch-order:${orderId}`, bal, `JT-Shop Bestellung #${orderId}`);
+        `).run(personId, -calc.coins_used, `merch-order:${orderId}`, bal, `Club-Hub Bestellung #${orderId}`);
       }
 
       const personName = (db.prepare('SELECT name FROM persons WHERE id = ?').get(personId) as { name: string }).name;
@@ -428,8 +428,8 @@ merchAdminRouter.post('/batches/:id/ready', (req: any, res) => {
       const pay = o.paid || o.total_cents === 0 ? 'bereits bezahlt' : `zu zahlen: ${formatEuro(o.total_cents)}`;
       const canSee = eventVisibleTo(db, event.id, viewerForPerson(db, o.person_id));
       const body = canSee
-        ? `Deine JT-Bestellung liegt bei „${event.title}“ (${when}) zur Abholung bereit – ${pay}.`
-        : `Deine JT-Bestellung liegt zur Abholung bereit – ${pay}.`;
+        ? `Deine Bestellung liegt bei „${event.title}“ (${when}) zur Abholung bereit – ${pay}.`
+        : `Deine Bestellung liegt zur Abholung bereit – ${pay}.`;
       notif.run(o.person_id, 'Bestellung abholbereit', body);
       sendNotificationToPerson(o.person_id, { title: 'Bestellung abholbereit', body, url: '/shop' }).catch(console.error);
     }
@@ -480,15 +480,15 @@ merchAdminRouter.post('/orders/:id/cancel', (req: any, res) => {
     if (o.status === 'picked_up') return { error: 'Abgeholte Bestellungen können nicht storniert werden', status: 400 };
     db.prepare("UPDATE merch_orders SET status = 'cancelled' WHERE id = ?").run(o.id);
     if (o.coins_used > 0) {
-      db.prepare('UPDATE persons SET jaeger_coins = jaeger_coins + ? WHERE id = ?').run(o.coins_used, o.person_id);
-      const bal = (db.prepare('SELECT jaeger_coins FROM persons WHERE id = ?').get(o.person_id) as { jaeger_coins: number }).jaeger_coins;
+      db.prepare('UPDATE persons SET coins = coins + ? WHERE id = ?').run(o.coins_used, o.person_id);
+      const bal = (db.prepare('SELECT coins FROM persons WHERE id = ?').get(o.person_id) as { coins: number }).coins;
       db.prepare(`
         INSERT INTO coin_transactions (person_id, amount, kind, ref_item_id, balance_after, note)
         VALUES (?, ?, 'refund_merch', ?, ?, ?)
-      `).run(o.person_id, o.coins_used, `merch-order:${o.id}`, bal, `Storno JT-Shop Bestellung #${o.id}`);
+      `).run(o.person_id, o.coins_used, `merch-order:${o.id}`, bal, `Storno Bestellung #${o.id}`);
     }
     db.prepare("INSERT INTO notifications (user_type, user_id, title, message, link) VALUES ('person', ?, 'Bestellung storniert', ?, '/shop')")
-      .run(o.person_id, `Deine JT-Bestellung #${o.id} wurde storniert${o.coins_used > 0 ? ` – ${o.coins_used} Coins sind zurück auf deinem Konto` : ''}.`);
+      .run(o.person_id, `Deine Bestellung #${o.id} wurde storniert${o.coins_used > 0 ? ` – ${o.coins_used} Coins sind zurück auf deinem Konto` : ''}.`);
     return { refunded: o.coins_used };
   })();
   if ('error' in result) return res.status(result.status as number).json({ error: result.error });

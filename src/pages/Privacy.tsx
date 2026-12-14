@@ -28,10 +28,10 @@ export default function Privacy() {
             <div>
                 <p className="text-[0.9375rem] text-text-muted mb-3">
                   Diese Datenschutzerklärung klärt Sie über die Art, den Umfang und Zweck der Verarbeitung von personenbezogenen Daten 
-                  innerhalb der <strong>Vereinsrunde App</strong> auf. Der Schutz Ihrer Daten hat für uns höchste Priorität.
+                  innerhalb der <strong>Club-Hub App</strong> auf. Der Schutz Ihrer Daten hat für uns höchste Priorität.
                 </p>
                 <p className="text-sm text-text-dim">
-                  <strong>Verantwortlicher:</strong> Der Betreiber und Administrator dieses Vereinsrunde Systems. Da dieses System als geschlossene, private Instanz betrieben wird, wenden Sie sich bei Auskunfts- oder Löschanfragen bitte direkt an den Administrator Ihres jeweiligen Vereins, Ihrer Gruppe oder Ihres Systems.
+                  <strong>Verantwortlicher:</strong> Der Betreiber und Administrator dieses Club-Hub Systems. Da dieses System als geschlossene, private Instanz betrieben wird, wenden Sie sich bei Auskunfts- oder Löschanfragen bitte direkt an den Administrator Ihres jeweiligen Vereins, Ihrer Gruppe oder Ihres Systems.
                 </p>
               </div>
           </Panel>
@@ -84,7 +84,7 @@ export default function Privacy() {
             </h2>
             <div>
                 <p className="text-[0.9375rem] text-text-muted mb-3">
-                  Die Vereinsrunde App unterstützt moderne, kennwortlose Logins mittels WebAuthn (Passkeys) im Browser.
+                  Die Club-Hub App unterstützt moderne, kennwortlose Logins mittels WebAuthn (Passkeys) im Browser.
                 </p>
                 <div className="mt-3 rounded-md border border-warning/45 bg-warning/[0.08] p-4 text-sm leading-relaxed text-text">
                   <strong>Wichtig:</strong> Zu keinem Zeitpunkt werden biometrische Rohdaten (wie Ihr Fingerabdruck oder Ihr Gesichtsmuster) an unsere Server gesendet, dort gespeichert oder verarbeitet. Die biometrische Verifikation erfolgt vollständig lokal und hardwareverschlüsselt durch das Betriebssystem Ihres Gerätes (Android BiometricPrompt). Unsere App erhält lediglich eine kryptografische Bestätigung über die erfolgreiche Authentifizierung.

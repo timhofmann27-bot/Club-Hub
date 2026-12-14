@@ -9,7 +9,7 @@ interface OwnedItem { id: string; type: Slot; name: string }
 interface Owned { items: OwnedItem[]; equipped: Record<Slot, string | null> }
 
 const SLOTS: { slot: Slot; label: string; field: 'themeId' | 'titleId' | 'callingCardId'; none: string }[] = [
-  { slot: 'theme', label: 'App-Design', field: 'themeId', none: 'Vereinsrunde (hell)' },
+  { slot: 'theme', label: 'App-Design', field: 'themeId', none: 'Club-Hub (hell)' },
   { slot: 'title', label: 'Titel', field: 'titleId', none: 'Kein Titel' },
   { slot: 'calling_card', label: 'Profilbanner', field: 'callingCardId', none: 'Standard-Banner' },
 ];

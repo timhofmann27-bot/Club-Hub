@@ -9,7 +9,7 @@ export function generateVCalendar(event: { title: string, description: string, l
   const icsContent = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Vereinsrunde//EN',
+    'PRODID:-//Club-Hub//EN',
     'BEGIN:VEVENT',
     `DTSTAMP:${formatDate(new Date())}`,
     `DTSTART:${formatDate(startDate)}`,

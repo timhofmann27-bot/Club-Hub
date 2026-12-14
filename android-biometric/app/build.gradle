@@ -27,13 +27,13 @@ def validateReleaseConfiguration = tasks.register("validateReleaseConfiguration"
         def signingFields = ["storeFile", "storePassword", "keyAlias", "keyPassword"]
         if (!signingFields.every { keystoreProperties[it]?.trim() } ||
                 !rootProject.file(keystoreProperties["storeFile"]).isFile()) {
-            throw new GradleException("Configure the Vereinsrunde upload key in android-biometric/keystore.properties.")
+            throw new GradleException("Configure the Club-Hub upload key in android-biometric/keystore.properties.")
         }
     }
 }
 
 android {
-    namespace "app.vereinsrunde.mobile"
+    namespace "app.clubhub.mobile"
     compileSdk 36
     buildToolsVersion "36.0.0"
 
@@ -42,7 +42,7 @@ android {
     }
 
     defaultConfig {
-        applicationId "app.vereinsrunde.mobile"
+        applicationId "app.clubhub.mobile"
         minSdk 28
         targetSdk 36
         versionCode 1

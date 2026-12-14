@@ -1,5 +1,5 @@
 /**
- * JägerCoin-Vergütung (Variante 1, Stand 2026-11-22).
+ * Coins-Vergütung (Variante 1, Stand 2026-11-22).
  *
  * Ziel: 5000 Coins (= 50 € Rabatt) sind bei hoher Aktivität in etwa 6 Monaten
  * erreichbar. Zwei Quellen: täglicher Login und Check-in bei einer Aktion.

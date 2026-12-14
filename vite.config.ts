@@ -50,8 +50,8 @@ export default defineConfig(({mode}) => {
         // the OSM runtime cache — keeping parity with the previous
         // Workbox-generated SW, plus the new push handler.
         manifest: {
-          name: 'Vereinsrunde',
-          short_name: 'Vereinsrunde',
+          name: 'Club-Hub',
+          short_name: 'Club-Hub',
           description: 'Termine, Rückmeldungen und Austausch für Vereine und Gruppen',
           theme_color: '#f3f7f2',
           background_color: '#f3f7f2',

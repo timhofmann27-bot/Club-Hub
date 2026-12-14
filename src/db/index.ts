@@ -41,10 +41,10 @@ db.function(
 // repo for 3 days, which means any attacker with repo access + DB access
 // could decrypt everything. Better to crash loud than to silently leak.
 const DB_ENCRYPTION_KEY = process.env.DB_ENCRYPTION_KEY || (() => {
-  if (process.env.NODE_ENV === 'production' && !process.env.JT_ORGA_ALLOW_DEV_KEY) {
+  if (process.env.NODE_ENV === 'production' && !process.env.CLUB_HUB_ALLOW_DEV_KEY) {
     console.error('[DB] FATAL: DB_ENCRYPTION_KEY is not set in production. Refusing to start.');
     console.error('[DB] Set DB_ENCRYPTION_KEY in .env (32+ random hex chars).');
-    console.error('[DB] To start anyway in dev mode, set JT_ORGA_ALLOW_DEV_KEY=1');
+    console.error('[DB] To start anyway in dev mode, set CLUB_HUB_ALLOW_DEV_KEY=1');
     process.exit(1);
   }
   console.warn('[DB] DB_ENCRYPTION_KEY not set — using ephemeral session-random key. ' +
@@ -578,7 +578,7 @@ const migrations = [
     FOREIGN KEY (person_id) REFERENCES persons(id) ON DELETE CASCADE,
     UNIQUE(option_id, person_id)
   )`,
-  `ALTER TABLE persons ADD COLUMN jaeger_coins INTEGER DEFAULT 0`,
+  `ALTER TABLE persons ADD COLUMN coins INTEGER DEFAULT 0`,
   `ALTER TABLE persons ADD COLUMN last_login_reward_date TEXT`,
   `ALTER TABLE persons ADD COLUMN equipped_title TEXT`,
   `ALTER TABLE persons ADD COLUMN equipped_calling_card TEXT`,
@@ -835,7 +835,7 @@ const migrations = [
     details TEXT,
     ip_address TEXT
   )`,
-  // ── JT-Shop: echte Artikel (Sammelbestellung, Abholung bei Aktionen) ──
+  // ── Club-Hub: echte Artikel (Sammelbestellung, Abholung bei Aktionen) ──
   `CREATE TABLE IF NOT EXISTS merch_products (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
@@ -974,6 +974,16 @@ const migrations = [
   `ALTER TABLE events ADD COLUMN created_by_admin_id INTEGER`,
   `ALTER TABLE events ADD COLUMN created_by_person_id INTEGER`
 ];
+// Früherer Spaltenname. Muss vor ADD COLUMN coins laufen, sonst legt
+// die Migration eine leere zweite Spalte an und die bestehenden Werte bleiben liegen.
+try {
+  const personCols = db.prepare('PRAGMA table_info(persons)').all() as { name: string }[];
+  if (personCols.some((col) => col.name === 'jaeger_coins') && !personCols.some((col) => col.name === 'coins')) {
+    db.exec('ALTER TABLE persons RENAME COLUMN jaeger_coins TO coins');
+  }
+} catch (error) {
+  console.error('[DB] Umbenennung coins fehlgeschlagen:', error);
+}
 for (const sql of migrations) {
   try { db.exec(sql); } catch (_) { /* already exists */ }
 }
@@ -995,7 +1005,7 @@ for (const table of ['penalty_catalog', 'penalties']) {
   }
 }
 
-// ── coin_transactions: Buchungsarten für den JT-Shop ergänzen ─────────────
+// ── coin_transactions: Buchungsarten für den Club-Hub ergänzen ─────────────
 // Die Spalte `kind` hat einen CHECK mit fester Liste; SQLite kann CHECKs nur
 // per Tabellen-Neubau ändern. Läuft genau einmal (erkennbar an 'spend_merch'
 // im Schema), in einer Transaktion, alle Zeilen werden übernommen.
@@ -1196,7 +1206,7 @@ try {
 // Seed system settings
 const defaultSettings = [
   { key: 'deadline_reminder_hours', value: '24' },
-  // JT-Shop: 100 Coins = 1 €, höchstens 50 % des Bestellwerts per Coins
+  // Club-Hub: 100 Coins = 1 €, höchstens 50 % des Bestellwerts per Coins
   { key: 'merch_coin_rate', value: '100' },
   { key: 'merch_coin_max_percent', value: '50' },
   { key: 'merch_payment_hint', value: 'Bezahlung bar bei der Abholung.' },

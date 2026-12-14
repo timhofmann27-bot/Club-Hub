@@ -14,7 +14,7 @@ export function BrandMark({ className }: { className?: string }) {
   return (
     <div className={cn('flex items-center gap-3', className)}>
       <img src="/jt-logo.webp" alt="" width="44" height="44" className="shrink-0 rounded-md" />
-      <span className="bc-headline text-2xl">Vereinsrunde</span>
+      <span className="bc-headline text-2xl">Club-Hub</span>
     </div>
   );
 }

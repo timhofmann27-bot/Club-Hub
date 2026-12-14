@@ -1,4 +1,4 @@
-# JT Broadcast 2.0 – Bausteine
+# Club-Hub – Bausteine
 
 Alle Bausteine liegen in `src/components/ui/` (Import mit relativem Pfad und
 ohne Alias, z. B. `../components/ui/Panel`). Regeln und Tokens:
@@ -116,7 +116,7 @@ Anzeigetafel; 2–4 Zellen, bei 4 auf dem Handy 2 × 2.
 ```tsx
 <DateBadge date={iso} size="sm | md | lg" highlight />
 <Countdown target={iso} isPast={false} label="Los geht’s in" />
-<Ticker items={['Sa, 21. Nov', '18:00 Uhr']} badge="JT" live />   // aria-hidden, Deko
+<Ticker items={['Sa, 21. Nov', '18:00 Uhr']} badge="CH" live />   // aria-hidden, Deko
 <LiveDot />
 ```
 
@@ -143,8 +143,8 @@ Dabei / Vielleicht / Absage.
 | `AuthShell` / `BrandMark` | Hülle für Login, Registrieren, Zugang anfragen |
 | `MembersSubNav` | Reiterleiste Mitglieder · Stützpunkte · Anfragen |
 | `StatsChart` | Rückmeldungen je Aktion als gestapelte Balken |
-| `admin/MerchPickupsPanel` | JT-Shop: Abholliste einer Aktion (bezahlt/abgeholt) |
-| `merch/MerchAdmin` | JT-Shop-Admin im Shop: `PriceSheet`, `NewProductSheet`, `EditProductSheet`, `PhotoInput`, `uploadMerchPhotos` |
+| `admin/MerchPickupsPanel` | Club-Hub: Abholliste einer Aktion (bezahlt/abgeholt) |
+| `merch/MerchAdmin` | Club-Hub-Admin im Shop: `PriceSheet`, `NewProductSheet`, `EditProductSheet`, `PhotoInput`, `uploadMerchPhotos` |
 | `admin/EventFeedbackPanel` · `admin/DatePollsAdminPanel` | Feedback einer vergangenen Aktion · Terminumfragen verwalten |
 | `profile/AppearancePanel` · `profile/MySuggestionsPanel` · `profile/MyStrikesPanel` | Darstellung (besessene Designs/Titel/Banner) · eigene Vorschläge · Abmahnungs-Verlauf |
 | `Avatar`, `ProfileBanner` | Initialen/Foto; Calling-Card-Banner (`aria-label="Profilbanner"`) |

@@ -1,7 +1,7 @@
 import type { ProfileData, InvitationWithEvent, DatePoll, Penalty } from '../types';
 
 // v2: Strafen statt Strikes – alte Caches haben eine andere Form.
-const CACHE_KEY = 'jt-orga-dashboard-cache-v2';
+const CACHE_KEY = 'club-hub-dashboard-cache-v2';
 
 export interface DashboardCacheData {
   savedAt: string;
@@ -39,11 +39,11 @@ export function loadDashboardCache(): DashboardCacheData | null {
 export function clearDashboardCache() {
   try {
     localStorage.removeItem(CACHE_KEY);
-    localStorage.removeItem('jt-orga-dashboard-cache-v1'); // Altlast vor Strafen-Umstellung
+    localStorage.removeItem('club-hub-dashboard-cache-v1'); // Altlast vor Strafen-Umstellung
   } catch {}
 }
 
-const ADMIN_CACHE_KEY = 'jt-orga-admin-dashboard-cache-v1';
+const ADMIN_CACHE_KEY = 'club-hub-admin-dashboard-cache-v1';
 
 export interface AdminDashboardCacheData {
   savedAt: string;

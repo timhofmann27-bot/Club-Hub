@@ -1,5 +1,5 @@
 /**
- * Vereinsrunde Service Worker — combines Workbox precaching with a custom
+ * Club-Hub Service Worker — combines Workbox precaching with a custom
  * `push` event handler.
  *
  * Why a custom SW? The previous Workbox-generated SW handled precaching
@@ -104,11 +104,11 @@ self.addEventListener('push', (event: PushEvent) => {
     try {
       data = event.data.json();
     } catch {
-      data = { title: 'Vereinsrunde', body: event.data.text() };
+      data = { title: 'Club-Hub', body: event.data.text() };
     }
   }
 
-  const title = typeof data.title === 'string' ? data.title : 'Vereinsrunde';
+  const title = typeof data.title === 'string' ? data.title : 'Club-Hub';
   const body = typeof data.body === 'string' ? data.body : '';
   const url = typeof data.url === 'string' ? data.url : '/';
   const icon = typeof data.icon === 'string' ? data.icon : '/icon-192.png';
@@ -126,7 +126,7 @@ self.addEventListener('push', (event: PushEvent) => {
       // Note: this handler never runs inside the Android APK. Android
       // WebView does not implement the Push API (`PushManager` is
       // undefined), so no subscription exists there and no push is ever
-      // delivered to this worker. The native window.JTOrga bridge can only
+      // delivered to this worker. The native window.ClubHub bridge can only
       // display notifications the page itself triggers — it is not a
       // delivery channel. Reaching APK users requires FCM in the wrapper.
       const win = await (self as any).clients.matchAll({ type: 'window', includeUncontrolled: true });

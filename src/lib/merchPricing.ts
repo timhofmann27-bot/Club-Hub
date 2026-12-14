@@ -1,5 +1,5 @@
 /**
- * Preis- und Coin-Rabatt-Berechnung für den JT-Shop (echte Artikel).
+ * Preis- und Coin-Rabatt-Berechnung für den Club-Hub (echte Artikel).
  * Wird im Client zur Anzeige und auf dem Server verbindlich genutzt –
  * der Server rechnet immer selbst mit Preisen aus der Datenbank.
  *

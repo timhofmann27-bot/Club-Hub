@@ -11,7 +11,7 @@ import { saveEventDraft, loadEventDraft, clearEventDraft } from '../../lib/event
 import type { EventFormData } from '../../types';
 
 /** Wird nach dem Speichern gefeuert, damit offene Listen (Orga-Übersicht) neu laden. */
-export const EVENTS_CHANGED_EVENT = 'jt-orga:events-changed';
+export const EVENTS_CHANGED_EVENT = 'club-hub:events-changed';
 
 /** Server-Aktion → Formularwerte (Alarme kommen als JSON-Text). */
 export function eventToForm(akt: any): EventFormData {

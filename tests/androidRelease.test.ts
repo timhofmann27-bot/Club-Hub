@@ -10,7 +10,7 @@ import {
 
 test('Download-Adresse ist HTTPS und zeigt auf das Release-Asset', () => {
   assert.match(ANDROID_APK_URL, /^https:\/\//);
-  assert.ok(ANDROID_APK_URL.endsWith('/releases/latest/download/Vereinsrunde.apk'));
+  assert.ok(ANDROID_APK_URL.endsWith('/releases/latest/download/Club-Hub.apk'));
   assert.ok(ANDROID_RELEASES_URL.startsWith('https://'));
 });
 

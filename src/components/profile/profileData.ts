@@ -32,7 +32,7 @@ export interface Profile {
   achievements?: Achievement[];
   achievementProgress?: AchievementProgress[];
   rank?: Rank;
-  jaeger_coins?: number;
+  coins?: number;
   equipped_title?: string | null;
   equipped_calling_card?: string | null;
   xp?: number;

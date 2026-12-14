@@ -32,7 +32,7 @@ export function getWebAuthnContext(req: RequestLikeForWebAuthn): WebAuthnContext
   const protocol = (forwardedProto || req.protocol || 'https').split(',')[0].trim();
 
   return {
-    rpName: 'Vereinsrunde',
+    rpName: 'Club-Hub',
     rpID,
     origin: `${protocol}://${host}`,
   };
