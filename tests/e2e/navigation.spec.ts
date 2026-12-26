@@ -1,7 +1,7 @@
 import { test, expect, type BrowserContext } from '@playwright/test';
 import { readFileSync } from 'fs';
 import path from 'path';
-import { openTestDb } from './helpers/e2eDb.ts';
+import { addTestAccount, openTestDb, removeTestAccount } from './helpers/e2eDb.ts';
 
 /**
  * App-Aufbau (src/lib/navigation.ts):
@@ -45,6 +45,7 @@ test.describe.serial('Navigation und Weiterleitungen', () => {
         .run(`E2E Nav-Aktion ${stamp}`, '2099-06-01T10:00', 'Testort').lastInsertRowid,
     );
     db.close();
+    await addTestAccount(memberId, `e2e-nav-${stamp}`);
   });
 
   test.afterAll(async () => {
@@ -54,6 +55,7 @@ test.describe.serial('Navigation und Weiterleitungen', () => {
     db.prepare("DELETE FROM notifications WHERE user_type = 'person' AND user_id = ?").run(memberId);
     db.prepare('DELETE FROM persons WHERE id = ?').run(memberId);
     db.close();
+    await removeTestAccount(memberId);
   });
 
   async function asAdmin(context: BrowserContext) {

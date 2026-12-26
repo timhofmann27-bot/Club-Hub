@@ -79,11 +79,17 @@ Nur Code-Änderungen ohne neuen Build (z. B. Docs) brauchen kein Deploy.
 
 Cron (root): täglich 03:20 UTC, `scripts/backup-db.js` im Container, Retention
 10 Dateien im Skript. Log: `/var/log/vereinsrunde-backup.log`.
-Gesichert werden alle Teams, Datenbank und Bilder (`files-<zeit>/`); weitere
+Gesichert werden die Konten (`accounts-<zeit>.db`) und alle Teams, Datenbank und Bilder (`files-<zeit>/`); weitere
 Teams liegen unter `backups/teams/<id>/`. Bilder zurückspielen: `photos/` und
 `merch/` aus `files-<zeit>/` nach `data/` kopieren.
 Restore: Container stoppen, `data/data.db` durch die gewählte Datei aus
 `backups/` ersetzen (WAL-Dateien `-wal`/`-shm` löschen), Container starten.
+`data/accounts.db` immer mit dem Stand derselben Uhrzeit ersetzen: Konten und
+Mitglieder gehören zusammen.
+
+Zurück auf eine Version vor den gemeinsamen Konten: Die alte Version läuft mit
+denselben Daten weiter, `accounts.db` ignoriert sie. Passwörter, die in dieser
+Zeit geändert werden, kennt die neue Version danach nicht.
 
 ## Android-APK veröffentlichen
 
@@ -101,7 +107,7 @@ Restore: Container stoppen, `data/data.db` durch die gewählte Datei aus
 ## Smoke-Test nach Deploy
 
 ```sh
-for p in / /login /download /register-request /api/health /api/health/ready; do
+for p in / /login /download /register /api/health /api/health/ready; do
   printf '%-22s ' "$p"; curl -s -o /dev/null -w '%{http_code}\n' "https://ch.hofmannsys.de$p"
 done
 curl -sIL https://github.com/timhofmann27-bot/Club-Hub/releases/latest/download/Club-Hub.apk | head -1

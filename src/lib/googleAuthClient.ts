@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { safeRemoveItem } from './storage';
+import { clearSessionToken } from './sessionToken';
 
 /** Google sperrt Anmeldungen in eingebetteten Browsern (Android-App). */
 export function isEmbeddedBrowser(userAgent: string): boolean {
@@ -24,8 +24,7 @@ export function useGoogleEnabled(): boolean {
 /** Verlässt die App Richtung Google; zurück geht es über den Server-Callback. */
 export function startGoogleLogin(params: { code?: string; weiter?: string | null } = {}): void {
   // Alte Bearer-Kopien würden sonst die neue Cookie-Sitzung überstimmen.
-  safeRemoveItem('vereinsrunde_admin_token');
-  safeRemoveItem('vereinsrunde_person_token');
+  clearSessionToken();
   const query = new URLSearchParams();
   if (params.code) query.set('code', params.code);
   if (params.weiter) query.set('weiter', params.weiter);

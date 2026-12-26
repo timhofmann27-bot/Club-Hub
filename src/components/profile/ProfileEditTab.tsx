@@ -8,7 +8,7 @@ import { Input, Select, Textarea } from '../ui/Field';
 import AppearancePanel from './AppearancePanel';
 import { putProfile, type Profile } from './profileData';
 
-type EditableFields = Pick<Profile, 'name' | 'username' | 'skill_level' | 'bio' | 'interests'>;
+type EditableFields = Pick<Profile, 'name' | 'skill_level' | 'bio' | 'interests'>;
 
 interface ProfileEditTabProps {
   profile: Profile;
@@ -19,13 +19,12 @@ interface ProfileEditTabProps {
 
 /**
  * Reiter „Ändern“ – für Mitglieder und Admins gleich: Anzeigename,
- * Benutzername, Erfahrungslevel, Bio, Interessen, Profilbild und Darstellung.
- * Anmeldung (Passwort, Fingerabdruck, Konto löschen) liegt in den Einstellungen.
+ * Erfahrungslevel, Bio, Interessen, Profilbild und Darstellung.
+ * Anmeldung (Anmeldename, Passwort, Fingerabdruck, Konto löschen) liegt in den Einstellungen.
  */
 export default function ProfileEditTab({ profile, onSaved, avatarSaving, onRemoveAvatar }: ProfileEditTabProps) {
   const [form, setForm] = useState<Required<{ [K in keyof EditableFields]: string }>>({
     name: profile.name || '',
-    username: profile.username || '',
     skill_level: profile.skill_level || '',
     bio: profile.bio || '',
     interests: profile.interests || '',
@@ -53,7 +52,6 @@ export default function ProfileEditTab({ profile, onSaved, avatarSaving, onRemov
       <Panel label="Profil & Persönliches">
         <form onSubmit={save} className="space-y-4">
           <Input id="profil-name" label="Anzeigename" autoComplete="name" value={form.name} onChange={set('name')} />
-          <Input id="profil-username" label="Benutzername" autoComplete="username" value={form.username} onChange={set('username')} />
           <Select id="profil-skill" label="Erfahrungslevel" value={form.skill_level} onChange={set('skill_level')}>
             <option value="">Nicht angegeben</option>
             <option value="Anfänger">Anfänger</option>

@@ -1,5 +1,3 @@
-export type WebAuthnUserType = 'admin' | 'person';
-
 export interface WebAuthnContext {
   rpName: string;
   rpID: string;
@@ -38,10 +36,6 @@ export function getWebAuthnContext(req: RequestLikeForWebAuthn): WebAuthnContext
   };
 }
 
-export function encodeUserHandle(userType: WebAuthnUserType, userId: number): string {
-  return Buffer.from(`${userType}:${userId}`, 'utf8').toString('base64url');
-}
-
 export function getPlatformAuthenticatorSelection() {
   return {
     authenticatorAttachment: 'platform' as const,
@@ -55,19 +49,4 @@ export function getPlatformAuthenticatorSelection() {
     requireResidentKey: false,
     userVerification: 'required' as const,
   };
-}
-
-export function decodeUserHandle(userHandle: string | undefined | null): { userType: WebAuthnUserType; userId: number } | null {
-  if (!userHandle) return null;
-  try {
-    const decoded = Buffer.from(userHandle, 'base64url').toString('utf8');
-    const [userType, idText, extra] = decoded.split(':');
-    const userId = Number(idText);
-    if (extra !== undefined) return null;
-    if (userType !== 'admin' && userType !== 'person') return null;
-    if (!Number.isInteger(userId) || userId <= 0) return null;
-    return { userType, userId };
-  } catch {
-    return null;
-  }
 }

@@ -8,7 +8,7 @@ import React, {
   ReactNode,
 } from "react";
 import toast from "react-hot-toast";
-import { safeGetItem, safeRemoveItem } from "../lib/storage";
+import { clearSessionToken } from "../lib/sessionToken";
 import { getEventTypeConfig, loadEventTypes } from "../lib/eventTypeStore";
 import { applyShopTheme } from "../lib/shopTheme";
 import { clearDashboardCache, clearAdminDashboardCache } from "../lib/offlineDashboard";
@@ -54,17 +54,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const checkAuth = useCallback(async () => {
-    // localStorage-Wrapper verhindern Crashes in Private-Browsing / Sandbox
-    const localToken =
-      safeGetItem("vereinsrunde_admin_token") || safeGetItem("vereinsrunde_person_token");
-    const headers: Record<string, string> = {};
-    if (localToken) headers["Authorization"] = `Bearer ${localToken}`;
-
     try {
-      let res = await fetch("/api/auth/check", {
-        credentials: "include",
-        headers,
-      });
+      let res = await fetch("/api/auth/check", { credentials: "include" });
       // 429 (API-Limit) oder 5xx heißt NICHT "abgemeldet". Früher landete man
       // dann auf /login. Jetzt: kurz warten und erneut fragen; klappt es nicht,
       // bleibt der bisherige Nutzer angemeldet.
@@ -73,7 +64,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           toast.error("Zu viele Anfragen – bitte kurz warten.", { id: "rate-limit" });
         }
         await new Promise((r) => setTimeout(r, retryDelayMs(res)));
-        res = await fetch("/api/auth/check", { credentials: "include", headers });
+        res = await fetch("/api/auth/check", { credentials: "include" });
       }
       if (isTransientStatus(res.status)) {
         console.warn("[AuthContext] Auth check vorübergehend fehlgeschlagen:", res.status);
@@ -117,9 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     await fetch("/api/auth/logout", { method: "POST", credentials: "include" }).catch(() => {});
-    await fetch("/api/public/logout", { method: "POST", credentials: "include" }).catch(() => {});
-    safeRemoveItem("vereinsrunde_admin_token");
-    safeRemoveItem("vereinsrunde_person_token");
+    clearSessionToken();
     // Offline-Dashboard-Cache leeren — sonst sieht der nächste Nutzer auf
     // demselben Gerät offline den personenbezogenen Stand des Vorgängers.
     clearDashboardCache();

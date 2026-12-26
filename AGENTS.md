@@ -22,9 +22,10 @@ Diese Datei enth"alt Build-Steps, Konventionen und architektonische Entscheidung
 ### Monolith → Modular (API)
 Die API war urspr"unglich ein 1219-Zeilen-Monolith in `src/api/index.ts`. Sie wurde aufgeteilt in:
 - `src/api/index.ts` – Router-Zusammensetzung (20 Zeilen)
-- `src/api/middleware.ts` – Auth, Rate-Limiting, JWT-Config
+- `src/api/session.ts` – Sitzung, `requireAuth`, `requireFullAdmin`, JWT-Config
+- `src/api/helpers.ts` – Rate-Limiting, Audit und gemeinsame Helfer
 - `src/api/schemas.ts` – Alle Zod-Schemas + `sanitizeText`
-- `src/api/routes/auth.ts` – Admin-Authentifizierung
+- `src/api/routes/auth.ts` – Anmeldung für alle, 2FA, Passkeys, eigenes Konto, Einladungs-Codes
 - `src/api/routes/admin.ts` – Alle Admin-Endpunkte
 - `src/api/routes/member.ts` – Alle Public-/Mitglieder-Endpunkte + Google OAuth
 - `src/api/routes/push.ts` – Web-Push: Subscription-Endpunkte + `sendNotificationToPerson` / `sendNotificationToAll`
@@ -41,22 +42,26 @@ Die API war urspr"unglich ein 1219-Zeilen-Monolith in `src/api/index.ts`. Sie wu
 - **Seiten mit Reitern** halten den Reiter in `?tab=` (verlinkbar aus Push/Benachrichtigungen): `/shop?tab=bestellungen|einstellungen`, `/einstellungen?tab=benachrichtigungen|verein`, `/persons?tab=stuetzpunkte|anfragen`.
 - **Alte URLs leiten weiter** (in `src/App.tsx` bzw. `Dashboard.tsx`): `/stats` → `/orga#statistik`, `/admin/suggestions` → `/orga#vorschlaege`, `/?admin=1` → `/orga`, `/?bearbeiten=<id>` → Aktionsseite, `/admin/shop` → `/shop?tab=bestellungen`, `/persons/requests` und `/registration-requests` → `/persons?tab=anfragen`, `?ansicht=stuetzpunkte` → `?tab=stuetzpunkte`, `/einstellungen?tab=system` → Verein.
 - `AdminLayout` rendert die Seite mit `useOutlet()` (nicht `<Outlet />`) in der Übergangs-Animation – sonst zeigt die ausblendende Seite schon die neue Route (doppelte Dialoge).
-- **Einstellungen** (`src/pages/SettingsPage.tsx`, Reiter in `src/components/settings/`): Konto (Passwort, Fingerabdruck, 2FA + Anmeldename für Admins, Abmelden, Konto löschen) · Benachrichtigungen (Nicht stören, Push-Schalter) · Verein, nur Admins (Terminarten, Admins, Einladungs-Links, automatische Erinnerungen, Backups).
+- **Einstellungen** (`src/pages/SettingsPage.tsx`, Reiter in `src/components/settings/`): Konto (Anmeldename, Passwort, Fingerabdruck, 2FA, Abmelden, Konto löschen – für alle gleich) · Benachrichtigungen (Nicht stören, Push-Schalter) · Verein, nur Admins (Terminarten, Admins, Einladungs-Links, automatische Erinnerungen, Backups).
 - **Profil = wer ich bin** (`src/pages/MemberProfile.tsx`, Reiter in `src/components/profile/`): für Mitglieder und Admins gleich (Admins über `admin_users.person_id`); Name, Bild, Bio, Interessen, Level, Darstellung, Rangliste.
-- **Mitglieder** (`src/pages/Persons.tsx`, Reiter in `src/components/persons/`): Mitglieder · Stützpunkte · Anfragen (die letzten beiden nur Admins).
+- **Mitglieder** (`src/pages/Persons.tsx`, Reiter in `src/components/persons/`): Mitglieder · Stützpunkte · Anfragen (die letzten beiden nur Admins; „Anfragen“ nur, solange alte Zugangsanfragen gespeichert sind – neue gibt es nicht mehr, Beitritt nur per Einladung).
 
 ### Auth-Middleware
-- `requireAuth` – Pr"uft `admin_token`-Cookie
-- `requirePersonAuth` – Pr"uft `person_token`-Cookie, f"allt auf Admin-Token zur"uck (f"ur Admin-Zugriff auf Mitglieder-Routen)
+- **Ein Konto pro Mensch** in `data/accounts.db` (`src/db/accounts.ts`, `src/services/accountService.ts`): Anmeldename, Passwort, Google, 2FA, Passkeys, Sperren, Abmeldungen. `persons` ist nur noch das Profil im Team, verbunden über `memberships`. Tests: `tests/accounts.test.ts`.
+- **Admin ist eine Rolle im Team**, kein eigenes Konto: Admin ist, wer eine Zeile in `admin_users` mit seiner `person_id` hat. Rolle immer über `req.role`/`req.admin` prüfen, **nie** am Vorhandensein eines Cookies.
+- `requireAuth` (= `requirePersonAuth`) – prüft die Sitzung `club_hub_session` und setzt `req.account`, `req.person`, `req.admin`, `req.role`; `requireFullAdmin` – nur Admins. Alles in `src/api/session.ts`.
+- Sitzungen verlängern sich bei Nutzung (Mitglieder 30 Tage, Admins 7 Tage). Ein Passwortwechsel meldet alle anderen Geräte ab (`sessions_valid_from`).
+- Alte Cookies (`vereinsrunde_admin_token`, `vereinsrunde_person_token`) gelten weiter und werden beim ersten Aufruf umgetauscht.
+- **Bestehende Zugänge übernimmt `importTeamAccounts`** beim Öffnen eines Teams (mehrfach ausführbar). Zugangsdaten werden nach `persons`/`admin_users` zurückgespiegelt (`mirrorCredentials`), damit die vorige Version im Notfall weiterläuft. Zugangsdaten nur über `accountService` ändern, nie direkt in diesen Tabellen.
 - `loginLimiter` – Rate-Limiting auf Login-Endpunkten (5 Versuche / 15 Minuten)
-- `apiLimiter` (alle `/api`-Routen außer `/api/health`) – **angemeldet 600 / 15 Minuten pro Konto** (`admin:<id>`/`person:<id>` aus dem *geprüften* JWT), **anonym 200 / 15 Minuten pro IP**; Schlüssel/Werte in `src/lib/apiRateLimit.ts` (Tests `tests/apiRateLimit.test.ts`). Grund: Mitglieder im selben WLAN teilten sich sonst ein Budget.
+- `apiLimiter` (alle `/api`-Routen außer `/api/health`) – **angemeldet 600 / 15 Minuten pro Konto** (`account:<id>` aus dem *geprüften* JWT), **anonym 200 / 15 Minuten pro IP**; Schlüssel/Werte in `src/lib/apiRateLimit.ts` (Tests `tests/apiRateLimit.test.ts`). Grund: Mitglieder im selben WLAN teilten sich sonst ein Budget.
 - **Client: 429/5xx ist kein Logout.** `AuthContext` meldet nur bei 401/403 ab (bei 429/5xx kurz erneut fragen, Nutzer bleibt angemeldet); `MemberProfile` zeigt dann „Erneut laden“ statt `/login`. Dock-Badges (`useDockBadges`) fragen erst nach dem Login und nicht bei verstecktem Tab bzw. auf der Pinnwand.
 
 ### Google-Anmeldung
 - Freiwillig neben Passwort/Passkey. Server-Flow (Authorization Code + PKCE + nonce) in `src/services/googleOAuth.ts`, Routen `src/api/routes/googleAuth.ts` unter `/api/public/auth/google`. **Kein** Google-Skript im Browser – CSP bleibt deshalb unverändert.
 - Weiterleitungs-URI in der Google Cloud Console: `https://<domain>/api/public/auth/google/callback`.
 - **Unbekannte Google-Konten treten nie automatisch bei** und werden nie über die E-Mail zugeordnet (Profil-E-Mails sind ungeprüft): Zugangsschlüssel auf `/register?google=1` oder Verknüpfen unter Einstellungen → Konto (`GooglePanel`). Registrierung für Passwort und Google gemeinsam in `src/services/registrationService.ts`.
-- „Hat ein Konto“ heißt `password_hash` **oder** `google_id` – Mitgliederlisten nie nur nach `password_hash` filtern.
+- „Hat ein Konto“ in Mitgliederlisten immer über `HAS_APP_ACCOUNT_SQL` (`src/api/helpers.ts`), nie nur nach `password_hash` filtern.
 - In der Android-App ausgeblendet (Google sperrt WebViews). Tests: `tests/googleAuth.test.ts`.
 
 ### Terminarten & Vorlagen
@@ -70,7 +75,7 @@ Die API war urspr"unglich ein 1219-Zeilen-Monolith in `src/api/index.ts`. Sie wu
 - **Eine Datenbankdatei pro Team** (`src/db/teams.ts`, Plan `docs/PLAN_TEAMS.md`): Team 1 (der ursprüngliche Verein) liegt in `data/data.db`, `data/photos`, `data/merch`; weitere unter `data/teams/<id>/` mit gleichem Aufbau.
 - `db` aus `src/db/index.ts` zeigt auf das Team der laufenden Anfrage und **wirft ohne Team-Kontext**. Nie auf Modulebene benutzen und Statements nie dort zwischenspeichern. API: Middleware `teamContext` (erste in `helpers.ts`), Hintergrundjobs: `forEachTeam`, Skripte/Tests: `runInTeam` oder `getTeamDb(id)`.
 - Bilder- und Backup-Ordner nur über `teamFilesDir()`/`teamBackupDir()`, nie `data/...` fest verdrahten.
-- Bis Etappe 2 gibt es nur Team 1; ein vom Browser genanntes Team darf erst mit Mitgliedschaftsprüfung gelten. Tests: `tests/teams.test.ts`.
+- Bis Etappe 4 gibt es nur Team 1; ein vom Browser genanntes Team darf erst mit Mitgliedschaftsprüfung gelten. Tests: `tests/teams.test.ts`.
 - Migrationen stehen in `src/db/schema.ts` (`initSchema`, läuft je Team beim Öffnen) und sind idempotent (try/catch mit `duplicate column name`-Check)
 - **Niemals** Schema-Dateien l"oschen oder Migrationen zur"uckdrehen ohne Backup
 
@@ -116,7 +121,8 @@ Die API war urspr"unglich ein 1219-Zeilen-Monolith in `src/api/index.ts`. Sie wu
 | `start.ts` | L"adt `.env.local`, startet Server |
 | `src/db/schema.ts` | Schema + alle Migrationen |
 | `src/db/index.ts` / `teams.ts` | DB-Verbindung und Kontext pro Team |
-| `src/api/middleware.ts` | JWT_SECRET-Validierung (prozess-beendend bei Fehlen!) |
+| `src/db/accounts.ts` | Konten aller Teams (`data/accounts.db`) und Übernahme alter Zugänge |
+| `src/api/session.ts` | Sitzung und Rollen, JWT_SECRET-Validierung (prozess-beendend bei Fehlen!) |
 | `src/api/schemas.ts` | Zentralisierte Zod-Validierung |
 | `src/sw.ts` | Service Worker (Precache + Push/notificationclick) |
 | `src/services/reminderService.ts` | Frist-Erinnerungen (In-App + Web-Push) |
@@ -160,7 +166,7 @@ Vor jedem Deploy oder DB-Schema-Update:
 ```bash
 node scripts/backup-db.js
 ```
-Sichert alle Teams: `backups/data-<timestamp>.db` und Bilder in `backups/files-<timestamp>/` (Team 1), weitere unter `backups/teams/<id>/`. Je Team bleiben die letzten 10 Stände.
+Sichert die Konten (`backups/accounts-<timestamp>.db`) und alle Teams: `backups/data-<timestamp>.db` und Bilder in `backups/files-<timestamp>/` (Team 1), weitere unter `backups/teams/<id>/`. Je Team bleiben die letzten 10 Stände.
 
 ## Club-Hub (echte Artikel)
 
@@ -219,8 +225,7 @@ docker exec vereinsrunde-app node scripts/usage-report.js   # im laufenden Conta
 ## Smoke-Test nach Deploy
 
 1. Web-Push checken: In den Einstellungen Benachrichtigungen aktivieren → Subscription anlegen → Push kommt an (neuer Schritt!)
-2. Admin-Login (`/login?type=admin`)
-2. Mitglied-Login (`/login`)
+2. Als Admin und als Mitglied anmelden (`/login`, dieselbe Anmeldung für alle)
 3. Google Sign-In (falls konfiguriert)
 4. Event erstellen/bearbeiten (Datum-Validierung pr"ufen)
 5. Person einladen

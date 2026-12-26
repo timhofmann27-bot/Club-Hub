@@ -1024,9 +1024,9 @@ export function initSchema(db: Database.Database, options: { seedAdmin: boolean 
   // Items. Gewichtung erzeugt 60 % Common / 30 % Rare / 8 % Epic / 2 % Legendary
   // (Erwartungswert ≈ 209 Coins vs. 200 Box-Preis — leichter Anreiz).
   const seedDrop = db.prepare(`
-    INSERT OR IGNORE INTO shop_drops
-      (item_id, weight, box_cost, source_label, is_active)
-    VALUES (?, ?, 200, 'standard', 1)
+    INSERT INTO shop_drops (item_id, weight, box_cost, source_label, is_active)
+    SELECT @id, @weight, 200, 'standard', 1
+    WHERE NOT EXISTS (SELECT 1 FROM shop_drops WHERE item_id = @id AND source_label = 'standard')
   `);
   const DROP_WEIGHT_BY_RARITY: Record<'common' | 'rare' | 'epic' | 'legendary', number> = {
     common: 60, rare: 15, epic: 4, legendary: 2,
@@ -1035,7 +1035,7 @@ export function initSchema(db: Database.Database, options: { seedAdmin: boolean 
     if (!item.isActive) continue;
     if (item.adminOnly) continue;          // Admin-Items nicht in Drops
     const weight = DROP_WEIGHT_BY_RARITY[deriveRarity(item.cost, item.levelRequired)] ?? 10;
-    seedDrop.run(item.id, weight);
+    seedDrop.run({ id: item.id, weight });
   }
 
   // Token blacklist for revocation
@@ -1125,7 +1125,9 @@ export function initSchema(db: Database.Database, options: { seedAdmin: boolean 
   }
 
   for (const admin of defaultAdmins) {
-    const exists = db.prepare('SELECT 1 FROM admin_users WHERE username = ?').get(admin.username);
+    // Nur bei leerer Verwaltung: Wer seinen Anmeldenamen ändert, soll nach
+    // einem Neustart keinen zweiten Admin mit dem Start-Passwort bekommen.
+    const exists = db.prepare('SELECT 1 FROM admin_users').get();
     if (!exists) {
       const hash = bcrypt.hashSync(admin.password, 12);
       db.prepare('INSERT INTO admin_users (username, password_hash) VALUES (?, ?)').run(admin.username, hash);
@@ -1149,9 +1151,6 @@ export function initSchema(db: Database.Database, options: { seedAdmin: boolean 
         personId = info.lastInsertRowid as number;
         db.prepare('UPDATE admin_users SET person_id = ? WHERE id = ?').run(personId, admin.id);
       }
-    } else {
-      // Ensure name is in sync
-      db.prepare('UPDATE persons SET name = ? WHERE id = ?').run(admin.username, personId);
     }
   }
 }

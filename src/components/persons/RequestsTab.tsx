@@ -21,7 +21,7 @@ export default function RequestsTab({ onPendingCount }: { onPendingCount?: (coun
   const [requests, setRequests] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [deleteId, setDeleteId] = useState<number | null>(null);
-  const [filter, setFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('pending');
+  const [filter, setFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
 
   useEffect(() => {
     fetchRequests();
@@ -135,7 +135,7 @@ export default function RequestsTab({ onPendingCount }: { onPendingCount?: (coun
 
   return (
     <div>
-      <p className="mb-3 text-sm text-text-muted">Prüfe neue Zugangsanfragen und verteile Zugangsschlüssel.</p>
+      <p className="mb-3 text-sm text-text-muted">Frühere Zugangsanfragen. Genehmigte zeigen ihren Schlüssel, bis er benutzt ist.</p>
       <Select
         id="requests-filter"
         label="Anzeigen"
@@ -160,7 +160,7 @@ export default function RequestsTab({ onPendingCount }: { onPendingCount?: (coun
               filter === 'rejected' ? 'Keine abgelehnten Anfragen' :
               'Keine Anfragen'
             }
-            hint="Neue Anfragen kommen über „Zugang anfragen“ auf der Anmeldeseite."
+            hint="Neue Mitglieder kommen über einen Einladungs-Link (Einstellungen → Verein)."
           />
         </Panel>
       ) : (

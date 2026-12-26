@@ -1,5 +1,3 @@
-export type LoginMode = 'member' | 'admin';
-
 export function normalizeLoginIdentifier(value: string): string {
   return value.normalize('NFKC').trim();
 }
@@ -21,8 +19,4 @@ export function buildLoginRateLimitKey(ip: string | undefined, identifier: unkno
 export function buildTwoFactorRateLimitKey(ip: string | undefined, tempToken: unknown): string {
   const value = typeof tempToken === 'string' ? tempToken : '';
   return `${ip || ''}::2fa::${value}`;
-}
-
-export function resolvePreferredLoginMode(value: string | null): LoginMode {
-  return value === 'admin' ? 'admin' : 'member';
 }

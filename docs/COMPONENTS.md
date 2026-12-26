@@ -140,7 +140,7 @@ Dabei / Vielleicht / Absage.
 | `dashboard/RsvpRow` | Einladung als Listenzeile mit Rückmelde-Buttons; `eventHref(inv)` |
 | `dashboard/NextActionCard` | „Nächste Aktion“ im Dashboard |
 | `admin/EventFormFields` | Felder für „Neue Aktion“/„Bearbeiten“ |
-| `AuthShell` / `BrandMark` | Hülle für Login, Registrieren, Zugang anfragen |
+| `AuthShell` / `BrandMark` | Hülle für Login, Registrieren |
 | `MembersSubNav` | Reiterleiste Mitglieder · Stützpunkte · Anfragen |
 | `StatsChart` | Rückmeldungen je Aktion als gestapelte Balken |
 | `admin/MerchPickupsPanel` | Club-Hub: Abholliste einer Aktion (bezahlt/abgeholt) |

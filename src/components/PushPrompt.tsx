@@ -41,14 +41,14 @@ export default function PushPrompt() {
 
       const registration = await navigator.serviceWorker.ready;
 
-      // Backend uses cookie-based auth (vereinsrunde_admin_token / vereinsrunde_person_token). The
+      // Backend uses cookie-based auth (club_hub_session). The
       // fetch must include credentials so the cookies are sent — a Bearer
       // header is silently ignored by requirePersonAuth and would 401.
       const res = await fetch('/api/push/vapid-public-key', {
         credentials: 'include',
       });
       if (!res.ok) {
-        // Most likely not logged in (no vereinsrunde_person_token cookie). Surface that.
+        // Most likely not logged in (no session cookie). Surface that.
         toast.error('Bitte zuerst einloggen, dann Benachrichtigungen aktivieren.');
         return;
       }

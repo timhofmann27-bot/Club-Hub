@@ -34,6 +34,7 @@ test('GET /api/calendar/events returns the split calendar payload', async () => 
 
   try {
     const { apiRouter } = await import('../src/api/index.ts');
+    const { getTeamDb } = await import('../src/db/index.ts');
     const app = express();
     app.use(express.json());
     app.use(cookieParser());
@@ -46,7 +47,7 @@ test('GET /api/calendar/events returns the split calendar payload', async () => 
 
     const address = server.address() as AddressInfo;
     const token = jwt.sign(
-      { id: 1, username: 'calendar-test', type: 'person' },
+      { id: (getTeamDb('1').prepare('SELECT person_id AS id FROM admin_users').get() as { id: number }).id, type: 'person' },
       process.env.JWT_SECRET,
       { expiresIn: '5m' },
     );

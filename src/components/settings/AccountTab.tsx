@@ -11,7 +11,8 @@ import DeleteAccountPanel from '../profile/DeleteAccountPanel';
 import PasskeyPanel from './PasskeyPanel';
 import TwoFactorPanel from './TwoFactorPanel';
 import GooglePanel, { type GoogleStatus } from './GooglePanel';
-import { safeGetItem, safeSetItem } from '../../lib/storage';
+import { normalizeLoginIdentifier } from '../../lib/authIdentifiers';
+import { getLastWebAuthnUsername, rememberWebAuthnUsername } from '../../lib/webauthnClient';
 
 /**
  * Reiter „Konto“: alles rund ums Anmelden. Name, Bild und „Über mich“
@@ -19,26 +20,35 @@ import { safeGetItem, safeSetItem } from '../../lib/storage';
  */
 export default function AccountTab() {
   const navigate = useNavigate();
-  const { isAdmin, currentUser, logout } = useAuth();
+  const { currentUser, logout, refetch } = useAuth();
 
-  // Admin-Anmeldename (admin_users.username) – der Server verlangt ihn auch beim Passwortwechsel.
-  const [adminUsername, setAdminUsername] = useState('');
-  const [savedAdminUsername, setSavedAdminUsername] = useState('');
-  const [usernameSaving, setUsernameSaving] = useState(false);
+  const [loginName, setLoginName] = useState('');
+  const [savedLoginName, setSavedLoginName] = useState('');
+  const [loginNameSaving, setLoginNameSaving] = useState(false);
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
 
   useEffect(() => {
-    if (!isAdmin) return;
-    fetch('/api/admin/settings')
+    fetch('/api/auth/account')
       .then((r) => (r.ok ? r.json() : null))
-      .then((s) => {
-        if (!s) return;
-        setAdminUsername(s.username || '');
-        setSavedAdminUsername(s.username || '');
-        setTwoFactorEnabled(!!s.twoFactorEnabled);
+      .then((a) => {
+        if (!a) return;
+        setLoginName(a.username || '');
+        setSavedLoginName(a.username || '');
+        setTwoFactorEnabled(!!a.twoFactorEnabled);
       })
-      .catch((e) => console.warn('Fetch failed: /api/admin/settings', e));
-  }, [isAdmin]);
+      .catch((e) => console.warn('Fetch failed: /api/auth/account', e));
+  }, []);
+
+  /** Speichert am Konto; wirft mit der Meldung des Servers. */
+  const saveAccount = async (body: Record<string, string | undefined>) => {
+    const res = await fetch('/api/auth/account', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Fehler beim Speichern');
+  };
 
   // null = kein Mitgliedsprofil oder noch nicht geladen
   const [google, setGoogle] = useState<GoogleStatus | null>(null);
@@ -52,23 +62,21 @@ export default function AccountTab() {
   // Reine Google-Konten legen ihr erstes Passwort ohne „Aktuelles Passwort“ fest.
   const firstPassword = !!google?.linked && !google.hasPassword;
 
-  const saveAdminUsername = async (e: React.FormEvent) => {
+  const saveLoginName = async (e: React.FormEvent) => {
     e.preventDefault();
-    setUsernameSaving(true);
+    const next = normalizeLoginIdentifier(loginName);
+    setLoginNameSaving(true);
     try {
-      const res = await fetch('/api/admin/settings', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: adminUsername }),
-      });
-      if (res.status === 401 || res.status === 403) { toast.error('Keine Admin-Berechtigung'); return; }
-      if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.error || 'Fehler'); }
-      setSavedAdminUsername(adminUsername);
+      await saveAccount({ username: next });
+      setLoginName(next);
+      setSavedLoginName(next);
+      if (getLastWebAuthnUsername()) rememberWebAuthnUsername(next);
+      await refetch();
       toast.success('Anmeldename gespeichert');
     } catch (err: any) {
       toast.error(err.message);
     } finally {
-      setUsernameSaving(false);
+      setLoginNameSaving(false);
     }
   };
 
@@ -90,21 +98,10 @@ export default function AccountTab() {
     if (!pwValid || (!pw.current && !firstPassword)) return;
     setPwSaving(true);
     try {
-      const passwords = { currentPassword: pw.current || undefined, newPassword: pw.next, confirmPassword: pw.confirm };
-      // Mitglieder: nicht gesendete Profilfelder bleiben serverseitig unverändert.
-      const res = await fetch(isAdmin ? '/api/admin/settings' : '/api/public/profile', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(isAdmin ? { username: savedAdminUsername, ...passwords } : passwords),
-      });
-      if (res.status === 401 || res.status === 403) { toast.error('Keine Berechtigung'); return; }
-      if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.error || 'Fehler'); }
-      // Der Server ersetzt die Sitzung; eine alte Bearer-Kopie wäre jetzt gesperrt.
-      const data = await res.json().catch(() => ({}));
-      if (data.token && safeGetItem('vereinsrunde_person_token')) safeSetItem('vereinsrunde_person_token', data.token);
+      await saveAccount({ currentPassword: pw.current || undefined, newPassword: pw.next });
       setPw({ current: '', next: '', confirm: '' });
       loadGoogle();
-      toast.success(firstPassword ? 'Passwort festgelegt' : 'Passwort geändert');
+      toast.success(firstPassword ? 'Passwort festgelegt' : 'Passwort geändert. Andere Geräte sind abgemeldet.');
     } catch (err: any) {
       toast.error(err.message);
     } finally {
@@ -133,29 +130,33 @@ export default function AccountTab() {
         </ButtonLink>
       </Panel>
 
-      {isAdmin && (
-        <Panel label="Admin-Anmeldename">
-          <form onSubmit={saveAdminUsername} className="space-y-4">
-            <Input
-              id="settings-username"
-              label="Benutzername für die Verwaltungs-Anmeldung"
-              required
-              autoComplete="username"
-              value={adminUsername}
-              onChange={(e) => setAdminUsername(e.target.value)}
-            />
-            <Button
-              type="submit"
-              block
-              icon={Check}
-              loading={usernameSaving}
-              disabled={!adminUsername.trim() || adminUsername === savedAdminUsername}
-            >
-              Speichern
-            </Button>
-          </form>
-        </Panel>
-      )}
+      <Panel label="Anmeldename">
+        <form onSubmit={saveLoginName} className="space-y-4">
+          <Input
+            id="settings-username"
+            label="Benutzername zum Anmelden"
+            hint="Dein angezeigter Name im Team ändert sich dadurch nicht."
+            required
+            minLength={3}
+            maxLength={50}
+            autoComplete="username"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            value={loginName}
+            onChange={(e) => setLoginName(e.target.value)}
+          />
+          <Button
+            type="submit"
+            block
+            icon={Check}
+            loading={loginNameSaving}
+            disabled={loginName.trim().length < 3 || loginName === savedLoginName}
+          >
+            Speichern
+          </Button>
+        </form>
+      </Panel>
 
       <Panel label={firstPassword ? 'Passwort festlegen' : 'Passwort ändern'}>
         <form onSubmit={savePassword} className="space-y-4">
@@ -208,13 +209,13 @@ export default function AccountTab() {
 
       <PasskeyPanel />
 
-      {isAdmin && <TwoFactorPanel enabled={twoFactorEnabled} onChange={setTwoFactorEnabled} />}
+      <TwoFactorPanel enabled={twoFactorEnabled} onChange={setTwoFactorEnabled} />
 
       <Panel label="Sitzung">
         {currentUser && (
           <p className="mb-3 flex items-center justify-between gap-3 text-sm">
             <span className="text-text-dim">Angemeldet als</span>
-            <span className="font-semibold text-text">@{currentUser.username}</span>
+            <span className="font-semibold text-text">@{savedLoginName || currentUser.username}</span>
           </p>
         )}
         <Button variant="secondary" block icon={LogOut} className="text-danger" onClick={handleLogout}>Abmelden</Button>

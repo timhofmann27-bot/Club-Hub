@@ -16,7 +16,7 @@ export default function AccountDeletionInfo() {
           <li>Wähle <strong>Konto löschen</strong> und bestätige die Löschung. Falls dein Konto ein Passwort hat, wirst du danach gefragt.</li>
         </ol>
         <p>Deine Anmeldung und dein Profil werden gelöscht. Beiträge und Kommentare können anonymisiert unter „Ehemaliges Mitglied“ sichtbar bleiben.</p>
-        <p>Falls du keinen Zugang mehr hast oder das letzte Verwaltungskonto verwaltest, wende dich an den Betreiber deiner Club-Hub-Instanz.</p>
+        <p>Falls du keinen Zugang mehr hast oder der letzte Admin bist, wende dich an den Betreiber deiner Club-Hub-Instanz.</p>
         {!loading && (
           <ButtonLink
             to={currentUser ? '/einstellungen?tab=konto' : '/login?weiter=konto-loeschen'}

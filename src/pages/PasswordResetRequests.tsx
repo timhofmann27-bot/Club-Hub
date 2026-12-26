@@ -7,7 +7,6 @@ import Button from '../components/ui/Button';
 
 type ResetRequest = {
   id: number;
-  mode: 'member' | 'admin';
   username: string;
   status: string;
   requestedAt?: string;
@@ -44,8 +43,8 @@ export default function PasswordResetRequests() {
       if (mounted.current) {
         // Explicit projection: even if an API regression leaks codes in GET,
         // the UI only receives request metadata, never a secret from the list.
-        setRequests(rows.filter((row) => row && typeof row.id === 'number' && typeof row.username === 'string' && (row.mode === 'admin' || row.mode === 'member'))
-          .map((row) => ({ id: row.id, username: row.username, mode: row.mode, status: row.status, requestedAt: row.requestedAt })));
+        setRequests(rows.filter((row) => row && typeof row.id === 'number' && typeof row.username === 'string')
+          .map((row) => ({ id: row.id, username: row.username, status: row.status, requestedAt: row.requestedAt })));
         setError('');
       }
     } catch (cause) {
@@ -131,7 +130,7 @@ export default function PasswordResetRequests() {
               <Panel>
                 <div className="space-y-2">
                   <p className="font-semibold text-text">{request.username}</p>
-                  <p className="text-sm text-text-muted">{request.mode === 'admin' ? 'Verwaltungskonto' : 'Mitgliederkonto'} · {request.status === 'pending' ? 'Offen' : request.status === 'approved' ? 'Genehmigt' : 'Abgelehnt'}
+                  <p className="text-sm text-text-muted">{request.status === 'pending' ? 'Offen' : request.status === 'approved' ? 'Genehmigt' : request.status === 'used' ? 'Passwort geändert' : request.status === 'rejected' ? 'Abgelehnt' : 'Abgelaufen'}
                     {request.requestedAt && !Number.isNaN(Date.parse(request.requestedAt)) ? ` · ${new Date(request.requestedAt).toLocaleString('de-DE')}` : ''}</p>
                   {request.status === 'pending' && (
                     <div className="flex flex-wrap gap-2">

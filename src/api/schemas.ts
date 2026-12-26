@@ -199,9 +199,9 @@ export const datePollVoteSchema = z.object({
   })),
 });
 
-export const settingsSchema = z.object({
-  username: z.string().transform(v => normalizeLoginIdentifier(sanitizeText(v))).pipe(z.string().min(1, 'Benutzername ist erforderlich').max(50)),
-  avatar_url: z.string().url().optional().nullable(),
+/** Anmeldename und Passwort des eigenen Kontos. */
+export const accountSettingsSchema = z.object({
+  username: z.string().transform(v => normalizeLoginIdentifier(sanitizeText(v))).pipe(z.string().min(3, 'Benutzername muss mindestens 3 Zeichen lang sein').max(50)).optional(),
   currentPassword: z.string().max(100).optional(),
   newPassword: strongPassword.optional()
 });
@@ -217,11 +217,6 @@ export const profileUpdateSchema = z.object({
   avatar_url: z.string().url().optional().nullable(),
   currentPassword: z.string().max(100).optional(),
   newPassword: z.string().min(8, 'Passwort muss mindestens 8 Zeichen lang sein').max(100).optional()
-});
-
-export const registrationRequestSchema = z.object({
-  name: z.string().min(2, 'Name ist zu kurz').max(100).transform(sanitizeText),
-  email: z.string().email('Ungültige E-Mail Adresse').max(255).optional().or(z.literal(''))
 });
 
 export const registerWithCodeSchema = z.object({

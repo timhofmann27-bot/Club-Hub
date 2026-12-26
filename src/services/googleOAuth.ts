@@ -21,7 +21,7 @@ export interface GoogleFlow {
   nonce: string;
   verifier: string;
   /** Gesetzt = Konto verknüpfen, sonst anmelden. */
-  linkPersonId?: number;
+  linkAccountId?: number;
   /** Zugangsschlüssel aus /register?code=…, damit er den Umweg übersteht. */
   code?: string;
   /** Nach der Anmeldung zu „Konto löschen“. */
@@ -37,7 +37,7 @@ export function getGoogleConfig(env: NodeJS.ProcessEnv = process.env): GoogleCon
 
 const random = () => crypto.randomBytes(32).toString('base64url');
 
-export function createGoogleFlow(extra: Pick<GoogleFlow, 'linkPersonId' | 'code' | 'toDeletion'> = {}): GoogleFlow {
+export function createGoogleFlow(extra: Pick<GoogleFlow, 'linkAccountId' | 'code' | 'toDeletion'> = {}): GoogleFlow {
   return { state: random(), nonce: random(), verifier: random(), ...extra };
 }
 

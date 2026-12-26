@@ -9,6 +9,8 @@
  * enthalten — sie läuft im Browser-Global-Scope beider Bundles.
  */
 
+import { readSessionToken, storeSessionToken } from './sessionToken';
+
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 function getMethod(input: any, init: any): string {
@@ -30,41 +32,6 @@ function readCsrfToken(): string | null {
     return decodeURIComponent(match.substring('csrf_token='.length));
   } catch {
     return null;
-  }
-}
-
-/**
- * Returns the localStorage bearer token only while it is still valid.
- *
- * An expired token must not be sent: the server treats any Bearer request as
- * the authoritative session and as CSRF-exempt, so a stale token both evicted
- * the still-valid session cookie and suppressed the CSRF header below. The
- * visible symptoms were a daily forced re-login and a Passkey enrollment that
- * always failed. Expired entries are dropped so the cookie session takes over.
- */
-function readUsableBearerToken(): string | null {
-  for (const key of ['vereinsrunde_admin_token', 'vereinsrunde_person_token']) {
-    const token = localStorage.getItem(key);
-    if (!token) continue;
-    if (isTokenExpired(token)) {
-      localStorage.removeItem(key);
-      continue;
-    }
-    return token;
-  }
-  return null;
-}
-
-/** Reads `exp` from a JWT payload without verifying it — clients cannot verify. */
-function isTokenExpired(token: string): boolean {
-  try {
-    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-    if (typeof payload?.exp !== 'number') return false;
-    // 30s skew so a token about to expire mid-flight is not sent either.
-    return payload.exp * 1000 <= Date.now() + 30_000;
-  } catch {
-    // Unparseable token is unusable as a session.
-    return true;
   }
 }
 
@@ -97,20 +64,10 @@ async function ensureCsrfToken(): Promise<string | null> {
   return readCsrfToken();
 }
 
-/**
- * Picks up a sliding-session token renewed by the server (see
- * renewAdminSessionIfStale in src/api/helpers.ts). The cookie updates itself,
- * but the localStorage bearer copy would otherwise go stale and stop being
- * sent once it expires.
- */
+/** Der Server verlängert Sitzungen von selbst (requireAuth in src/api/session.ts). */
 function adoptRenewedSessionToken(response: Response): void {
   const renewed = response.headers.get('X-Session-Token');
-  if (!renewed) return;
-  try {
-    localStorage.setItem('vereinsrunde_admin_token', renewed);
-  } catch {
-    // Private mode / storage disabled — the cookie still carries the session.
-  }
+  if (renewed) storeSessionToken(renewed);
 }
 
 /**
@@ -127,7 +84,7 @@ export function installFetchInterceptor(): void {
 
     if (isApi) {
       // 1) Authorization header from localStorage (for Capacitor APK / Bearer-auth)
-      const token = readUsableBearerToken();
+      const token = readSessionToken();
       if (token) {
         if (input instanceof Request) {
           const newHeaders = new Headers(input.headers);

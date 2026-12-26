@@ -1,21 +1,22 @@
 import { Router } from 'express';
 import { db, encrypt, decrypt } from '../../db/index.ts';
-import { teamFilesDir } from '../../db/teams.ts';
+import { currentTeamId, teamFilesDir } from '../../db/teams.ts';
 import bcrypt from '../bcryptCompat.ts';
-import jwt from 'jsonwebtoken';
 import QRCode from 'qrcode';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { z } from 'zod';
-import { JWT_SECRET, isProd, logAudit, requireAuth, requirePersonAuth, awardXP, calculateAchievementsForPerson, calculateAchievementProgress, calculateRankForAchievements, hashToken, revokeRequestTokens, encrypt as helperEncrypt, decrypt as helperDecrypt, apiRouter, registrationRequestLimiter, loginLimiter, geocodeLocation, issuePersonSession, resolveAuthTokens } from '../helpers.ts';
+import { JWT_SECRET, logAudit, requireAuth, requirePersonAuth, awardXP, calculateAchievementsForPerson, calculateAchievementProgress, calculateRankForAchievements, revokeRequestTokens, clearSessionCookies, issueSession, resolveSession, encrypt as helperEncrypt, decrypt as helperDecrypt, apiRouter, loginLimiter, geocodeLocation } from '../helpers.ts';
 import { adminRouter } from './admin.ts';
-import { findPersonForLogin, isPersonLoginIdentifierAvailable } from '../../lib/loginLookup.ts';
-import { buildLoginRateLimitKey, normalizeLoginIdentifier } from '../../lib/authIdentifiers.ts';
+import { handleLogin, handleLogout, updateAccount } from './auth.ts';
+import { importTeamAccounts, isLoginNameFree } from '../../db/accounts.ts';
+import { accountOfPerson, changeLoginName, followDisplayName, isMemberNameFree, LoginNameTakenError, passwordMatches, removeMembership } from '../../services/accountService.ts';
+import { normalizeLoginIdentifier } from '../../lib/authIdentifiers.ts';
 import { LOGIN_REWARD_COINS, LOGIN_REWARD_XP, CHECKIN_REWARD_COINS, CHECKIN_REWARD_XP } from '../../lib/coinRewards.ts';
 import { sendNotificationToAll, sendNotificationToPerson, pushToLinkedAdmins } from './push.ts';
 import { readEventTypes } from '../../services/eventTypeService.ts';
-import { eventTypeKeySchema, shopItemIdSchema, sanitizeText, strongPassword, registrationRequestSchema, registerWithCodeSchema, loginSchema, respondSchema, datePollVoteSchema, messageSchema, boardPostSchema, BOARD_CATEGORIES } from '../schemas.ts';
+import { eventTypeKeySchema, shopItemIdSchema, sanitizeText, strongPassword, registerWithCodeSchema, respondSchema, datePollVoteSchema, messageSchema, boardPostSchema, BOARD_CATEGORIES } from '../schemas.ts';
 import { detectImageMagic, readBodyAsBuffer } from '../uploads.ts';
 import { findRegistration, finishRegistration, RegistrationError } from '../../services/registrationService.ts';
 import { deletePersonAccount, AccountDeletionError } from '../../services/accountDeletion.ts';
@@ -26,22 +27,7 @@ import { buildCalendarIcs } from '../../lib/ical.ts';
 import { expandRecurringDates, isRecurrencePattern } from '../../lib/recurrence.ts';
 import { isEventCreator, viewerForPerson, visibilityParams, visibleEventPredicate, eventVisibleTo } from '../eventVisibility.ts';
 
-const genericLoginError = 'Ungültige Anmeldedaten oder Account gesperrt.';
-const dummyPasswordHash = '$2b$10$nkb9SQMHLeA/foGAs9YTFOjejDYBjPi9bCny5WJSPrnvK.1z.Kzu2';
-
 export const publicRouter = Router();
-
-/**
- * Passwort-Hash, mit dem „Konto löschen“ bestätigt wird: das eigene
- * Mitglieds-Passwort, sonst (Admin ohne eigenes Mitglieds-Passwort) das
- * Admin-Passwort. Reine Google-Konten haben keins → null.
- */
-function getDeletionPasswordHash(req: any): string | null {
-  const own = db.prepare('SELECT password_hash FROM persons WHERE id = ?').get(req.person.id) as { password_hash: string | null } | undefined;
-  if (own?.password_hash) return own.password_hash;
-  const admin = db.prepare('SELECT password_hash FROM admin_users WHERE person_id = ? AND password_hash IS NOT NULL LIMIT 1').get(req.person.id) as { password_hash: string } | undefined;
-  return admin?.password_hash ?? null;
-}
 
 /**
  * Coin-Gutschrift/-Abzug im Verlauf festhalten (coin_transactions).
@@ -365,17 +351,16 @@ publicRouter.delete('/profile', requirePersonAuth, async (req: any, res) => {
     if (confirm.trim().toUpperCase() !== 'LÖSCHEN') {
       return res.status(400).json({ error: 'Bitte zur Bestätigung LÖSCHEN eintippen.' });
     }
-    const hash = getDeletionPasswordHash(req);
-    if (hash && !(password && await bcrypt.compare(password, hash))) {
+    const account = accountOfPerson(req.person.id);
+    if (account?.password_hash && !(password && await passwordMatches(account, password))) {
       return res.status(401).json({ error: 'Passwort ist falsch.' });
     }
     const personId = req.person.id as number;
     const result = deletePersonAccount(db, personId);
     logAudit('person', personId, 'ACCOUNT_DELETED', { cancelled_orders: result.cancelledOrders, admin_removed: result.removedAdminAccount }, req.ip);
+    removeMembership(personId);
     revokeRequestTokens(req);
-    const cookieOpts = { httpOnly: true, secure: isProd, sameSite: 'lax' as const, path: '/' };
-    res.clearCookie('vereinsrunde_person_token', cookieOpts);
-    res.clearCookie('vereinsrunde_admin_token', cookieOpts);
+    clearSessionCookies(res);
     res.json({ success: true, ...result });
   } catch (e: any) {
     if (e instanceof AccountDeletionError) return res.status(e.status).json({ error: e.message });
@@ -435,7 +420,7 @@ publicRouter.get('/profile', requirePersonAuth, (req: any, res) => {
     rank,
     dailyCoinsAwarded,
     // Für „Konto löschen“: muss zur Bestätigung ein Passwort eingegeben werden?
-    has_password: !!getDeletionPasswordHash(req),
+    has_password: !!accountOfPerson(req.person.id)?.password_hash,
   });
 });
 
@@ -620,47 +605,24 @@ publicRouter.put('/profile', requirePersonAuth, async (req: any, res) => {
     const skill_level = sent('skill_level') ? parsed.skill_level ?? null : user.skill_level ?? null;
     const bio = sent('bio') ? parsed.bio ?? null : user.bio ?? null;
     const interests = sent('interests') ? parsed.interests ?? null : user.interests ?? null;
-    if (!isPersonLoginIdentifierAvailable(db, name, req.person.id) ||
-        !isPersonLoginIdentifierAvailable(db, username, req.person.id)) {
+    if (!isMemberNameFree(name, req.person.id) || (username && !isMemberNameFree(username, req.person.id))) {
       return res.status(409).json({ error: 'Benutzername oder Anzeigename bereits vergeben' });
     }
 
-    let token: string | undefined;
-    if (newPassword) {
-      // Reine Google-Konten haben noch keins und dürfen ihr erstes Passwort
-      // ohne Bestätigung festlegen.
-      const isFirstPassword = !!user.google_id && !getDeletionPasswordHash(req);
-      if (!isFirstPassword) {
-        if (!currentPassword) {
-          return res.status(400).json({ error: 'Aktuelles Passwort wird benötigt' });
-        }
-        if (!user.password_hash || !(await bcrypt.compare(currentPassword, user.password_hash))) {
-          return res.status(401).json({ error: 'Aktuelles Passwort ist falsch' });
-        }
-      }
-
-      if (req.personToken) {
-        try {
-          const decoded = jwt.decode(req.personToken) as { exp: number };
-          const expiresAt = new Date(decoded.exp * 1000).toISOString();
-          db.prepare('INSERT INTO token_blacklist (token_hash, expires_at) VALUES (?, ?)').run(hashToken(req.personToken), expiresAt);
-        } catch (e) {}
-      }
-
-      const newHash = await bcrypt.hash(newPassword, 12);
-      db.prepare('UPDATE persons SET username = ?, name = ?, email = ?, avatar_url = ?, password_hash = ?, skill_level = ?, bio = ?, interests = ? WHERE id = ?')
-        .run(username, name, emailValue, avatar_url, newHash, skill_level, bio, interests, req.person.id);
-      // Die alte Sitzung ist oben gesperrt – dieses Gerät bleibt mit einer neuen angemeldet.
-      if (req.personToken) token = issuePersonSession(req, res, req.person.id, name).token;
-      logAudit('person', req.person.id, 'PASSWORD_CHANGED', { username }, req.ip);
-    } else {
-      db.prepare('UPDATE persons SET username = ?, name = ?, email = ?, avatar_url = ?, skill_level = ?, bio = ?, interests = ? WHERE id = ?')
-        .run(username, name, emailValue, avatar_url, skill_level, bio, interests, req.person.id);
-    }
+    // Zugangsdaten gehören zum Konto (accounts.db), der Rest zum Profil im Team.
+    const change = newPassword
+      ? await updateAccount(req, res, { currentPassword, newPassword })
+      : { status: 200 } as Awaited<ReturnType<typeof updateAccount>>;
+    if (change.error) return res.status(change.status).json({ error: change.error });
+    if (username && username !== user.username) changeLoginName(req.account.id, username);
+    db.prepare('UPDATE persons SET username = ?, name = ?, email = ?, avatar_url = ?, skill_level = ?, bio = ?, interests = ? WHERE id = ?')
+      .run(username, name, emailValue, avatar_url, skill_level, bio, interests, req.person.id);
+    followDisplayName(req.person.id, user.name, name);
 
     logAudit('person', req.person.id, 'PROFILE_UPDATED', { username }, req.ip);
-    res.json({ success: true, token });
+    res.json({ success: true, token: change.token });
   } catch (e: any) {
+    if (e instanceof LoginNameTakenError) return res.status(409).json({ error: e.message });
     if (e.code === 'SQLITE_CONSTRAINT_UNIQUE') {
       return res.status(400).json({ error: 'Benutzername bereits vergeben' });
     }
@@ -869,44 +831,23 @@ publicRouter.post('/shop/equip', requirePersonAuth, (req: any, res) => {
   }
 });
 
-publicRouter.post('/registration-request', registrationRequestLimiter, (req, res) => {
-  try {
-    // Honeypot field - if filled, it's a bot
-    if (req.body.website) {
-      // Silently accept but don't process (honeypot)
-      return res.json({ success: true });
-    }
-
-    const { name, email } = registrationRequestSchema.parse(req.body);
-    db.prepare("INSERT INTO registration_requests (name, email) VALUES (?, ?)").run(name, email || null);
-
-    // Notify admin
-    db.prepare(`
-      INSERT INTO notifications (user_type, title, message, link)
-      VALUES ('admin', 'Neue Registrierungsanfrage', ?, '/persons?tab=anfragen')
-    `).run(`${name} möchte Mitglied werden.`);
-    pushToLinkedAdmins({
-      title: 'Neue Registrierungsanfrage',
-      body: `${name} möchte Mitglied werden.`,
-      url: '/persons?tab=anfragen',
-    }).catch((err) => console.error('[push] admin request', err));
-
-    logAudit(null, null, 'REGISTRATION_REQUEST', { name, email }, req.ip);
-    res.json({ success: true });
-  } catch (e: any) {
-    res.status(400).json({ error: e.errors?.[0]?.message || 'Ungültige Eingabedaten' });
-  }
+// Abgeschafft: Neue Mitglieder kommen über Einladungen. Noch offene alte Seiten
+// bekommen eine klare Antwort statt „nicht gefunden“.
+publicRouter.post('/registration-request', (_req, res) => {
+  res.status(410).json({ error: 'Zugangsanfragen gibt es nicht mehr. Bitte frag deinen Verein nach einem Einladungs-Link.' });
 });
 
 publicRouter.post('/register', async (req, res) => {
   try {
     const { code, username, password } = registerWithCodeSchema.parse(req.body);
     // Erst prüfen, dann hashen: Ohne gültigen Schlüssel keine teure bcrypt-Runde.
+    if (!isLoginNameFree(username)) throw new RegistrationError(409, 'Benutzername oder Anzeigename bereits vergeben');
     const ticket = findRegistration(db, code, username);
     const passwordHash = await bcrypt.hash(password, 14);
-    const { personId, personName, notice } = finishRegistration(db, ticket, username, { passwordHash });
+    const { personId, notice } = finishRegistration(db, ticket, username, { passwordHash });
 
-    issuePersonSession(req, res, personId, personName);
+    importTeamAccounts(db as any, currentTeamId());
+    issueSession(res, accountOfPerson(personId)!.id);
     pushToLinkedAdmins({
       title: 'Neues Mitglied registriert',
       body: notice,
@@ -922,71 +863,12 @@ publicRouter.post('/register', async (req, res) => {
   }
 });
 
-publicRouter.post('/login', loginLimiter, async (req, res) => {
-  try {
-    const { username, password } = loginSchema.parse(req.body);
-    const person = findPersonForLogin(db, username) as any;
-
-    if (!person || !person.password_hash) {
-      logAudit('person', null, 'LOGIN_FAILED', { reason: 'user_not_found_or_no_password', username }, req.ip);
-      await bcrypt.compare(password, dummyPasswordHash);
-      return res.status(401).json({ error: genericLoginError });
-    }
-
-    if (person.locked_until && new Date(person.locked_until) > new Date()) {
-      logAudit('person', person.id, 'LOGIN_FAILED', { reason: 'account_locked' }, req.ip);
-      return res.status(401).json({ error: genericLoginError });
-    }
-
-    if (!(await bcrypt.compare(password, person.password_hash))) {
-      const attempts = (person.failed_login_attempts || 0) + 1;
-      if (attempts >= 5) {
-        const lockedUntil = new Date(Date.now() + 30 * 60000).toISOString();
-        db.prepare('UPDATE persons SET failed_login_attempts = ?, locked_until = ? WHERE id = ?').run(attempts, lockedUntil, person.id);
-        logAudit('person', person.id, 'LOGIN_FAILED', { reason: 'account_locked_after_attempts' }, req.ip);
-        return res.status(401).json({ error: genericLoginError });
-      } else {
-        db.prepare('UPDATE persons SET failed_login_attempts = ? WHERE id = ?').run(attempts, person.id);
-        logAudit('person', person.id, 'LOGIN_FAILED', { reason: 'invalid_password' }, req.ip);
-        return res.status(401).json({ error: genericLoginError });
-      }
-    }
-
-    // Success - Reset counters
-    db.prepare('UPDATE persons SET failed_login_attempts = 0, locked_until = NULL WHERE id = ?').run(person.id);
-
-    const session = issuePersonSession(req, res, person.id, person.name);
-    loginLimiter.resetKey(buildLoginRateLimitKey(req.ip, username));
-    logAudit('person', person.id, 'LOGIN_SUCCESS', { username }, req.ip);
-    // Also return token in body for web clients that keep a local fallback
-    res.json({ success: true, token: session.token, role: 'member' });
-  } catch (e) {
-    res.status(400).json({ error: 'Ungültige Eingabedaten' });
-  }
-});
-
-publicRouter.post('/logout', (req, res) => {
-  // Revokes cookies AND the bearer — a session running purely on the
-  // Authorization header used to survive logout untouched.
-  revokeRequestTokens(req);
-  logAudit('person', null, 'LOGOUT', {}, req.ip);
-  res.clearCookie('vereinsrunde_person_token', {
-    httpOnly: true,
-    secure: isProd,
-    sameSite: 'lax',
-    path: '/'
-  });
-  res.clearCookie('vereinsrunde_admin_token', {
-    httpOnly: true,
-    secure: isProd,
-    sameSite: 'lax',
-    path: '/'
-  });
-  res.json({ success: true });
-});
+// Früher die Mitglieder-Anmeldung. Ältere, zwischengespeicherte Clients nutzen sie noch.
+publicRouter.post('/login', loginLimiter, handleLogin);
+publicRouter.post('/logout', handleLogout);
 
 publicRouter.get('/check', requirePersonAuth, (req: any, res) => {
-  const isAdmin = !!req.cookies.vereinsrunde_admin_token;
+  const isAdmin = req.role === 'admin';
   // Erweitere req.person um xp, coins, equipped_title, name, avatar_url,
   // und zähle attended events by type, damit das Level-System im Header sichtbar ist
   // und die Profil-Vitrine Titel korrekt freischalten kann.
@@ -1962,21 +1844,7 @@ publicRouter.post('/events/:eventId/checkin', (req: any, res) => {
       tokenKind = 'qr';
 
       // QR trägt keine Person → nur mit Mitglieder-Session gültig.
-      const { personToken, adminToken } = resolveAuthTokens(req);
-      const decoded = personToken
-        ? (() => { try { return jwt.verify(personToken, JWT_SECRET) as { id: number; type: string }; } catch { return null; } })()
-        : null;
-      if (decoded && decoded.type === 'person') {
-        personId = decoded.id;
-      } else if (adminToken) {
-        try {
-          const adminDecoded = jwt.verify(adminToken, JWT_SECRET) as { id: number };
-          const admin = db.prepare('SELECT person_id FROM admin_users WHERE id = ?').get(adminDecoded.id) as { person_id: number } | undefined;
-          personId = admin?.person_id ?? null;
-        } catch {
-          personId = null;
-        }
-      }
+      personId = resolveSession(req)?.person.id ?? null;
 
       if (!personId) {
         return res.status(401).json({ error: 'Bitte melde dich an, um dich per QR-Code einzuchecken.' });
@@ -2449,8 +2317,8 @@ publicRouter.post('/events/suggest', requirePersonAuth, (req: any, res) => {
 });
 
 // GET /api/public/events/suggestions — view own suggestions
-// GET /api/public/photos/:filename — serve event photos
-publicRouter.get('/photos/:filename', (req, res) => {
+// GET /api/public/photos/:filename — Aktionsfotos, nur für angemeldete Mitglieder
+publicRouter.get('/photos/:filename', requirePersonAuth, (req, res) => {
   const filename = req.params.filename;
   // Security check: prevent directory traversal
   if (filename.includes('/') || filename.includes('..') || filename.includes('\\')) {
@@ -2460,6 +2328,7 @@ publicRouter.get('/photos/:filename', (req, res) => {
   if (!fs.existsSync(filePath)) {
     return res.status(404).send('Datei nicht gefunden');
   }
+  res.setHeader('Cache-Control', 'private, max-age=0');
   res.sendFile(filePath);
 });
 
@@ -2475,7 +2344,7 @@ publicRouter.post('/events/:id/photos', requirePersonAuth, async (req: any, res)
     }
 
     // Einladung oder Ersteller. Admin-Bypass nur für den Altbestand ohne Ersteller.
-    const isAdmin = !!req.cookies.vereinsrunde_admin_token;
+    const isAdmin = req.role === 'admin';
     const invitee = db.prepare('SELECT 1 FROM invitees WHERE event_id = ? AND person_id = ?').get(eventId, personId);
     const owner = db.prepare('SELECT created_by_admin_id, created_by_person_id FROM events WHERE id = ?').get(eventId) as { created_by_admin_id: number | null; created_by_person_id: number | null } | undefined;
     const legacyPublic = !!owner && owner.created_by_admin_id == null && owner.created_by_person_id == null;
@@ -2561,7 +2430,7 @@ publicRouter.get('/events/:id/photos', requirePersonAuth, (req: any, res) => {
       ORDER BY ep.created_at DESC
     `).all(eventId) as any[];
 
-    const isAdmin = !!req.cookies.vereinsrunde_admin_token;
+    const isAdmin = req.role === 'admin';
     const result = photos.map(p => ({
       id: p.id,
       url: `/api/public/photos/${p.filename}`,
@@ -2582,7 +2451,7 @@ publicRouter.delete('/events/:id/photos/:photoId', requirePersonAuth, (req: any,
     const eventId = parseInt(req.params.id, 10);
     const photoId = parseInt(req.params.photoId, 10);
     const personId = req.person.id;
-    const isAdmin = !!req.cookies.vereinsrunde_admin_token;
+    const isAdmin = req.role === 'admin';
 
     if (!Number.isFinite(eventId) || !Number.isFinite(photoId)) {
       return res.status(400).json({ error: 'Ungültige Parameter' });
@@ -2656,7 +2525,7 @@ publicRouter.delete('/gear/:id', requirePersonAuth, (req: any, res) => {
     const item = db.prepare('SELECT person_id FROM gear_share WHERE id = ?').get(id) as any;
     if (!item) return res.status(404).json({ error: 'Eintrag nicht gefunden' });
 
-    const isAdmin = !!req.cookies.vereinsrunde_admin_token;
+    const isAdmin = req.role === 'admin';
     if (item.person_id !== personId && !isAdmin) {
       return res.status(403).json({ error: 'Keine Berechtigung' });
     }

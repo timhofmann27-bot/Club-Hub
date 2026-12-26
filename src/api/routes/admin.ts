@@ -5,14 +5,16 @@ import { saveEventTypes } from '../../services/eventTypeService.ts';
 import { describePenalty } from '../../lib/penaltyCatalog.ts';
 import { db, encrypt, decrypt } from '../../db/index.ts';
 import bcrypt from '../bcryptCompat.ts';
-import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import { z } from 'zod';
 import QRCode from 'qrcode';
-import { JWT_SECRET, isProd, logAudit, requireAuth, requireFullAdmin, hashToken, awardXP, generateSecretBase32, verifyTOTP, calculateAchievementsForPerson, calculateRankForAchievements, geocodeLocation, HAS_APP_ACCOUNT_SQL, personHasAppAccount } from '../helpers.ts';
+import { JWT_SECRET, isProd, logAudit, requireAuth, requireFullAdmin, awardXP, calculateAchievementsForPerson, calculateRankForAchievements, geocodeLocation, HAS_APP_ACCOUNT_SQL, personHasAppAccount } from '../helpers.ts';
 import { z as zod } from 'zod';
 import { normalizeLoginIdentifier } from '../../lib/authIdentifiers.ts';
-import { isAdminLoginIdentifierAvailable, isPersonLoginIdentifierAvailable } from '../../lib/loginLookup.ts';
+import { importTeamAccounts } from '../../db/accounts.ts';
+import { currentTeamId } from '../../db/teams.ts';
+import { accountOfPerson, changeLoginName, followDisplayName, isMemberNameFree, demoteToMember, LoginNameTakenError, removeMembership } from '../../services/accountService.ts';
+import { twoFactorRouter, updateAccount } from './auth.ts';
 import { createDatabaseBackup, listDatabaseBackups } from '../../services/backupService.ts';
 
 // SECURITY: zod schemas for routes that previously took unvalidated req.body
@@ -37,7 +39,7 @@ import {
   checklistSchema,
   pollSchema,
   messageSchema,
-  settingsSchema,
+  accountSettingsSchema,
   sanitizeText,
   strongPassword,
 } from '../schemas.ts';
@@ -749,7 +751,7 @@ adminRouter.get('/persons', requireFullAdmin, (req, res) => {
 adminRouter.post('/persons', requireFullAdmin, (req, res) => {
   try {
     const { name, username, email, notes } = personSchema.parse(req.body);
-    if (!isPersonLoginIdentifierAvailable(db, name) || (username && !isPersonLoginIdentifierAvailable(db, username))) {
+    if (!isMemberNameFree(name) || (username && !isMemberNameFree(username))) {
       return res.status(409).json({ error: 'Benutzername oder Anzeigename bereits vergeben' });
     }
     const stmt = db.prepare('INSERT INTO persons (name, username, email, notes) VALUES (?, ?, ?, ?)');
@@ -766,21 +768,35 @@ adminRouter.put('/persons/:id', requireFullAdmin, (req, res) => {
   try {
     const { name, username, email, notes } = personSchema.parse(req.body);
     const personId = Number(req.params.id);
-    if (!isPersonLoginIdentifierAvailable(db, name, personId) || (username && !isPersonLoginIdentifierAvailable(db, username, personId))) {
+    if (!isMemberNameFree(name, personId) || (username && !isMemberNameFree(username, personId))) {
       return res.status(409).json({ error: 'Benutzername oder Anzeigename bereits vergeben' });
     }
-    const stmt = db.prepare('UPDATE persons SET name = ?, username = ?, email = ?, notes = ? WHERE id = ?');
-    stmt.run(name, username || null, email ? encrypt(email) : null, notes ? encrypt(notes) : null, req.params.id);
+    const previous = db.prepare('SELECT name, username FROM persons WHERE id = ? AND deleted_at IS NULL').get(personId) as { name: string; username: string | null } | undefined;
+    if (!previous) return res.status(404).json({ error: 'Mitglied nicht gefunden' });
+    // Wer sich anmelden kann, behält einen Anmeldenamen – leeren geht dann nicht.
+    const account = accountOfPerson(personId);
+    if (account && username && username !== previous.username) changeLoginName(account.id, username);
+    db.prepare('UPDATE persons SET name = ?, username = ?, email = ?, notes = ? WHERE id = ?')
+      .run(name, username || (account ? previous.username : null), email ? encrypt(email) : null, notes ? encrypt(notes) : null, personId);
+    followDisplayName(personId, previous.name, name);
     res.json({ success: true });
   } catch (e: any) {
+    if (e instanceof LoginNameTakenError) return res.status(409).json({ error: e.message });
     if (e.code === 'SQLITE_CONSTRAINT_UNIQUE') {
       return res.status(400).json({ error: 'Benutzername oder E-Mail bereits vergeben' });
     }
     res.status(400).json({ error: e.errors?.[0]?.message || 'Ungültige Eingabedaten' });
   }
 });
-adminRouter.delete('/persons/:id', requireFullAdmin, (req, res) => {
-  deletePerson(db, req.params.id);
+adminRouter.delete('/persons/:id', requireFullAdmin, (req: any, res) => {
+  const personId = Number(req.params.id);
+  if (personId === req.person.id) {
+    return res.status(400).json({ error: 'Dein eigenes Konto löschst du unter Einstellungen → Konto.' });
+  }
+  // Admin-Zugang mitnehmen, sonst legt der nächste Start die Person neu an.
+  db.prepare('DELETE FROM admin_users WHERE person_id = ?').run(personId);
+  deletePerson(db, personId);
+  removeMembership(personId);
   res.json({ success: true });
 });
 
@@ -1444,15 +1460,35 @@ adminRouter.put('/notifications/read-all', (req, res) => {
 
 // Settings
 adminRouter.get('/settings', requireFullAdmin, (req: any, res) => {
-  const user = db.prepare('SELECT username, avatar_url, totp_secret FROM admin_users WHERE id = ?').get(req.admin.id) as any;
-  if (!user) return res.status(404).json({ error: 'Benutzer nicht gefunden' });
-  res.json({ username: user.username, avatar_url: user.avatar_url || null, twoFactorEnabled: !!user.totp_secret });
+  const account = accountOfPerson(req.person.id)!;
+  const admin = db.prepare('SELECT avatar_url FROM admin_users WHERE id = ?').get(req.admin.id) as { avatar_url: string | null } | undefined;
+  res.json({ username: account.username, avatar_url: admin?.avatar_url || null, twoFactorEnabled: !!account.totp_secret });
 });
 
 // Admin Management
 adminRouter.get('/admins', requireFullAdmin, (req, res) => {
-  const admins = db.prepare('SELECT id, username FROM admin_users ORDER BY username ASC').all();
+  const admins = db.prepare(`
+    SELECT a.id, a.username, a.person_id, p.name, COALESCE(a.avatar_url, p.avatar_url) AS avatar_url
+    FROM admin_users a LEFT JOIN persons p ON p.id = a.person_id ORDER BY a.username ASC
+  `).all();
   res.json(admins);
+});
+
+// Vorhandenes Mitglied zum Admin machen: gleiche Anmeldung, mehr Rechte.
+adminRouter.post('/admins/promote', requireFullAdmin, (req: any, res) => {
+  const parsed = z.object({ personId: z.number().int().positive() }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Bitte ein Mitglied auswählen' });
+  const { personId } = parsed.data;
+  const account = accountOfPerson(personId);
+  if (!account) return res.status(400).json({ error: 'Dieses Mitglied hat noch kein Konto.' });
+  if (db.prepare('SELECT 1 FROM admin_users WHERE person_id = ?').get(personId)) {
+    return res.status(409).json({ error: 'Dieses Mitglied ist schon Admin.' });
+  }
+  // '!' passt auf kein Passwort: reine Google-Konten haben keines.
+  const info = db.prepare('INSERT INTO admin_users (username, password_hash, totp_secret, person_id) VALUES (?, ?, ?, ?)')
+    .run(account.username, account.password_hash ?? '!', account.totp_secret, personId);
+  logAudit('admin', req.admin.id, 'ADMIN_CREATED', { new_admin_id: info.lastInsertRowid, username: account.username, promoted: true }, req.ip);
+  res.json({ success: true, id: info.lastInsertRowid });
 });
 
 adminRouter.post('/admins', requireFullAdmin, async (req, res) => {
@@ -1462,7 +1498,7 @@ adminRouter.post('/admins', requireFullAdmin, async (req, res) => {
       password: strongPassword
     }).parse(req.body);
 
-    if (!isAdminLoginIdentifierAvailable(db, username) || !isPersonLoginIdentifierAvailable(db, username)) {
+    if (!isMemberNameFree(username)) {
       return res.status(409).json({ error: 'Benutzername oder Anzeigename bereits vergeben' });
     }
 
@@ -1474,6 +1510,7 @@ adminRouter.post('/admins', requireFullAdmin, async (req, res) => {
     const personInfo = db.prepare('INSERT INTO persons (name, notes) VALUES (?, ?)').run(username, encrypt('Admin Account'));
     const personId = personInfo.lastInsertRowid;
     db.prepare('UPDATE admin_users SET person_id = ? WHERE id = ?').run(personId, adminId);
+    importTeamAccounts(db as any, currentTeamId());
 
     logAudit('admin', req.admin.id, 'ADMIN_CREATED', { new_admin_id: adminId, username }, req.ip);
     res.json({ success: true, id: adminId });
@@ -1487,112 +1524,35 @@ adminRouter.post('/admins', requireFullAdmin, async (req, res) => {
 
 adminRouter.delete('/admins/:id', requireFullAdmin, (req, res) => {
   if (Number(req.params.id) === (req as any).admin.id) {
-    return res.status(400).json({ error: 'Du kannst dich nicht selbst löschen' });
+    return res.status(400).json({ error: 'Du kannst dir die Admin-Rechte nicht selbst nehmen' });
   }
-  db.prepare('DELETE FROM admin_users WHERE id = ?').run(req.params.id);
+  // Nur die Rolle: Die Person bleibt Mitglied und kann sich weiter anmelden.
+  const target = db.prepare('SELECT username, person_id FROM admin_users WHERE id = ?').get(req.params.id) as { username: string; person_id: number } | undefined;
+  if (!target) return res.status(404).json({ error: 'Admin nicht gefunden' });
+  db.transaction(() => {
+    db.prepare('DELETE FROM admin_users WHERE id = ?').run(req.params.id);
+    // Ab jetzt zählt die Kopie der Zugangsdaten beim Mitglied.
+    if (accountOfPerson(target.person_id)) demoteToMember(target.person_id);
+  })();
+  logAudit('admin', (req as any).admin.id, 'ADMIN_REMOVED', { admin_id: Number(req.params.id), username: target.username }, req.ip);
   res.json({ success: true });
 });
 
+// Ältere Clients ändern Anmeldename und Passwort hier; neu ist /api/auth/account.
 adminRouter.put('/settings', requireFullAdmin, async (req: any, res) => {
+  const parsed = accountSettingsSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Ungültige Eingabedaten' });
   try {
-    const { username, currentPassword, newPassword } = settingsSchema.parse(req.body);
-
-    const user = db.prepare('SELECT * FROM admin_users WHERE id = ?').get(req.admin.id) as any;
-    if (!user) return res.status(404).json({ error: 'Benutzer nicht gefunden' });
-    if (!isAdminLoginIdentifierAvailable(db, username, req.admin.id) ||
-        (user.person_id && !isPersonLoginIdentifierAvailable(db, username, user.person_id))) {
-      return res.status(409).json({ error: 'Benutzername oder Anzeigename bereits vergeben' });
-    }
-
-    if (newPassword) {
-      if (!currentPassword) {
-        return res.status(400).json({ error: 'Aktuelles Passwort wird benötigt' });
-      }
-      if (!(await bcrypt.compare(currentPassword, user.password_hash))) {
-        return res.status(401).json({ error: 'Aktuelles Passwort ist falsch' });
-      }
-
-      // Revoke old tokens when password changes
-      if (req.adminToken) {
-        try {
-          const decoded = jwt.decode(req.adminToken) as { exp: number };
-          const expiresAt = new Date(decoded.exp * 1000).toISOString();
-          db.prepare('INSERT INTO token_blacklist (token_hash, expires_at) VALUES (?, ?)').run(hashToken(req.adminToken), expiresAt);
-        } catch (e) {}
-      }
-
-      const newHash = await bcrypt.hash(newPassword, 14);
-      db.prepare('UPDATE admin_users SET username = ?, password_hash = ? WHERE id = ?')
-        .run(username, newHash, req.admin.id);
-      logAudit('admin', req.admin.id, 'PASSWORD_CHANGED', { username }, req.ip);
-    } else {
-      db.prepare('UPDATE admin_users SET username = ? WHERE id = ?')
-        .run(username, req.admin.id);
-    }
-
-    // Keep persons table in sync if username changed
-    if (username !== user.username && user.person_id) {
-      db.prepare('UPDATE persons SET name = ? WHERE id = ?').run(username, user.person_id);
-    }
-
-    logAudit('admin', req.admin.id, 'SETTINGS_UPDATED', { username }, req.ip);
-    // SECURITY: short-lived admin token (1h) on username change
-    const token = jwt.sign({ id: req.admin.id, username: username, v: 1 }, JWT_SECRET, { expiresIn: '1h' });
-    res.cookie('vereinsrunde_admin_token', token, {
-      httpOnly: true,
-      secure: true,
-      sameSite: isProd ? 'lax' : 'none',
-      path: '/',
-      maxAge: 1 * 60 * 60 * 1000,
-      priority: 'high'
-    });
-    res.json({ success: true });
-  } catch (e: any) {
-    if (e.code === 'SQLITE_CONSTRAINT_UNIQUE') {
-      return res.status(400).json({ error: 'Benutzername ist bereits vergeben' });
-    }
-    res.status(400).json({ error: e.errors?.[0]?.message || 'Ungültige Eingabedaten' });
-  }
-});
-
-adminRouter.get('/2fa/setup', requireFullAdmin, (req: any, res) => {
-  try {
-    const secret = generateSecretBase32(20);
-    const otpauthUrl = `otpauth://totp/Club-Hub:${encodeURIComponent(req.admin.username)}?secret=${secret}&issuer=Club-Hub`;
-    res.json({ secret, otpauthUrl });
+    const result = await updateAccount(req, res, parsed.data);
+    if (result.error) return res.status(result.status).json({ error: result.error });
+    res.json({ success: true, token: result.token });
   } catch (e) {
-    res.status(500).json({ error: 'Fehler beim Generieren der 2FA-Einrichtung' });
+    console.error('[Einstellungen]', e);
+    res.status(500).json({ error: 'Änderung konnte nicht gespeichert werden.' });
   }
 });
 
-adminRouter.post('/2fa/enable', requireFullAdmin, (req: any, res) => {
-  try {
-    const { code, secret } = z.object({
-      code: z.string().length(6),
-      secret: z.string().min(16).max(64)
-    }).parse(req.body);
-
-    if (!verifyTOTP(code, secret)) {
-      return res.status(400).json({ error: 'Ungültiger Code. Bitte versuche es erneut.' });
-    }
-
-    db.prepare('UPDATE admin_users SET totp_secret = ? WHERE id = ?').run(secret, req.admin.id);
-    logAudit('admin', req.admin.id, '2FA_ENABLED', {}, req.ip);
-    res.json({ success: true });
-  } catch (e: any) {
-    res.status(400).json({ error: e.errors?.[0]?.message || 'Ungültige Eingabedaten' });
-  }
-});
-
-adminRouter.post('/2fa/disable', requireFullAdmin, (req: any, res) => {
-  try {
-    db.prepare('UPDATE admin_users SET totp_secret = NULL WHERE id = ?').run(req.admin.id);
-    logAudit('admin', req.admin.id, '2FA_DISABLED', {}, req.ip);
-    res.json({ success: true });
-  } catch (e) {
-    res.status(500).json({ error: 'Fehler beim Deaktivieren von 2FA' });
-  }
-});
+adminRouter.use('/2fa', twoFactorRouter);
 
 // GET & POST /api/admin/system-settings
 adminRouter.put('/event-types', requireFullAdmin, (req: any, res) => {

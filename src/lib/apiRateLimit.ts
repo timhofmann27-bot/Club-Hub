@@ -23,8 +23,10 @@ function verifiedSubject(token: unknown, secret: string): string | null {
   if (typeof token !== 'string' || !token) return null;
   try {
     const decoded = jwt.verify(token, secret) as any;
-    const id = Number(decoded?.id);
+    const isAccount = decoded?.type === 'account';
+    const id = Number(isAccount ? decoded.aid : decoded?.id);
     if (!Number.isInteger(id) || id <= 0) return null;
+    if (isAccount) return `account:${id}`;
     return decoded?.type === 'person' ? `person:${id}` : `admin:${id}`;
   } catch {
     // Abgelaufen oder gefälscht: zählt wie anonym (pro IP).
@@ -33,13 +35,13 @@ function verifiedSubject(token: unknown, secret: string): string | null {
 }
 
 /**
- * Schlüssel für das API-Limit: `admin:<id>` / `person:<id>` bei gültigem
- * Token (Cookie oder `Authorization: Bearer`), sonst `ip:<ip>`.
+ * Schlüssel für das API-Limit: `account:<id>` (bei alten Tokens
+ * `admin:<id>` / `person:<id>`) bei gültigem Token (Cookie oder `Authorization: Bearer`), sonst `ip:<ip>`.
  */
 export function buildApiRateLimitKey(req: RateLimitRequest, secret: string): string {
   const auth = req.headers?.authorization;
   const bearer = typeof auth === 'string' && auth.startsWith('Bearer ') ? auth.slice(7) : undefined;
-  for (const token of [req.cookies?.vereinsrunde_admin_token, req.cookies?.vereinsrunde_person_token, bearer]) {
+  for (const token of [req.cookies?.club_hub_session, req.cookies?.vereinsrunde_admin_token, req.cookies?.vereinsrunde_person_token, bearer]) {
     const subject = verifiedSubject(token, secret);
     if (subject) return subject;
   }
@@ -47,5 +49,5 @@ export function buildApiRateLimitKey(req: RateLimitRequest, secret: string): str
 }
 
 export function isUserRateLimitKey(key: string): boolean {
-  return key.startsWith('admin:') || key.startsWith('person:');
+  return key.startsWith('account:') || key.startsWith('admin:') || key.startsWith('person:');
 }

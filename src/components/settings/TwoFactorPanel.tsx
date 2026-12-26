@@ -11,7 +11,7 @@ interface TwoFactorPanelProps {
   onChange: (enabled: boolean) => void;
 }
 
-/** Zwei-Faktor-Anmeldung für das Admin-Konto. */
+/** Zwei-Faktor-Anmeldung für das eigene Konto. */
 export default function TwoFactorPanel({ enabled, onChange }: TwoFactorPanelProps) {
   const [settingUp, setSettingUp] = useState(false);
   const [secret, setSecret] = useState<string | null>(null);
@@ -29,12 +29,12 @@ export default function TwoFactorPanel({ enabled, onChange }: TwoFactorPanelProp
   const setup = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/admin/2fa/setup');
-      if (res.status === 401 || res.status === 403) { toast.error('Keine Admin-Berechtigung'); return; }
+      const res = await fetch('/api/auth/2fa/setup');
+      if (res.status === 401 || res.status === 403) { toast.error('Bitte neu anmelden'); return; }
       if (!res.ok) { toast.error('Fehler beim Abrufen der 2FA-Einrichtung'); return; }
       const data = await res.json();
       setSecret(data.secret);
-      setQrUrl(data.otpauthUrl);
+      setQrUrl(data.qrDataUrl);
       setSettingUp(true);
     } catch (e) {
       console.warn('2FA setup failed:', e);
@@ -47,13 +47,13 @@ export default function TwoFactorPanel({ enabled, onChange }: TwoFactorPanelProp
   const enable = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/admin/2fa/enable', {
+      const res = await fetch('/api/auth/2fa/enable', {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ code, secret }),
       });
-      if (res.status === 401 || res.status === 403) { toast.error('Keine Admin-Berechtigung'); return; }
+      if (res.status === 401 || res.status === 403) { toast.error('Bitte neu anmelden'); return; }
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         toast.error(data.error || 'Verifizierung fehlgeschlagen');
@@ -74,8 +74,8 @@ export default function TwoFactorPanel({ enabled, onChange }: TwoFactorPanelProp
     if (!window.confirm('Möchtest du die Zwei-Faktor-Authentifizierung wirklich deaktivieren? Dein Account ist danach weniger geschützt.')) return;
     setLoading(true);
     try {
-      const res = await fetch('/api/admin/2fa/disable', { method: 'POST', credentials: 'include' });
-      if (res.status === 401 || res.status === 403) { toast.error('Keine Admin-Berechtigung'); return; }
+      const res = await fetch('/api/auth/2fa/disable', { method: 'POST', credentials: 'include' });
+      if (res.status === 401 || res.status === 403) { toast.error('Bitte neu anmelden'); return; }
       if (!res.ok) { toast.error('Fehler beim Deaktivieren von 2FA'); return; }
       toast.success('2FA deaktiviert');
       onChange(false);
@@ -91,7 +91,7 @@ export default function TwoFactorPanel({ enabled, onChange }: TwoFactorPanelProp
     <Panel label="Zwei-Faktor-Anmeldung (2FA)" action={enabled ? <Sticker tone="success" icon={ShieldCheck}>Aktiv</Sticker> : undefined}>
       {enabled ? (
         <div className="space-y-3">
-          <p className="text-sm text-text-muted">Dein Admin-Konto ist durch einen zusätzlichen Einmalcode gesichert.</p>
+          <p className="text-sm text-text-muted">Dein Konto ist durch einen zusätzlichen Einmalcode gesichert.</p>
           <Button variant="secondary" block className="text-danger" loading={loading} onClick={disable}>
             2FA deaktivieren
           </Button>
@@ -105,7 +105,7 @@ export default function TwoFactorPanel({ enabled, onChange }: TwoFactorPanelProp
           </ol>
           {qrUrl && (
             <img
-              src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(qrUrl)}`}
+              src={qrUrl}
               alt="QR-Code für die Authenticator-App"
               className="mx-auto h-48 w-48 rounded-md bg-white p-2"
             />

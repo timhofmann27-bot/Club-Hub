@@ -17,6 +17,12 @@ test('gültiges Personen-Cookie → Schlüssel pro Person', () => {
   assert.equal(key, 'person:42');
 });
 
+test('Sitzung des gemeinsamen Kontos → Schlüssel pro Konto', () => {
+  const key = buildApiRateLimitKey({ ip: '1.2.3.4', cookies: { club_hub_session: sign({ type: 'account', aid: 9 }) } }, SECRET);
+  assert.equal(key, 'account:9');
+  assert.ok(isUserRateLimitKey(key));
+});
+
 test('Bearer-Token wird ebenfalls erkannt', () => {
   const key = buildApiRateLimitKey({ ip: '1.2.3.4', headers: { authorization: `Bearer ${sign({ id: 5, type: 'person' })}` } }, SECRET);
   assert.equal(key, 'person:5');

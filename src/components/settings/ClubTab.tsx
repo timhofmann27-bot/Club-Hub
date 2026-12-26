@@ -47,7 +47,8 @@ async function errorText(res: Response): Promise<string> {
   return d.error || 'Fehler';
 }
 
-interface AdminUser { id: number; username: string; avatar_url?: string | null; }
+interface AdminUser { id: number; username: string; name?: string | null; person_id?: number | null; avatar_url?: string | null; }
+interface MemberOption { id: number; name: string; has_profile: number; }
 
 function AdminsPanel() {
   const { currentUser } = useAuth();
@@ -56,7 +57,9 @@ function AdminsPanel() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [saving, setSaving] = useState(false);
-  const [toDelete, setToDelete] = useState<number | null>(null);
+  const [toDelete, setToDelete] = useState<AdminUser | null>(null);
+  const [members, setMembers] = useState<MemberOption[]>([]);
+  const [memberId, setMemberId] = useState('');
 
   const load = () =>
     adminFetch('/api/admin/admins')
@@ -65,6 +68,34 @@ function AdminsPanel() {
       .catch((e) => console.warn('Fetch failed: /api/admin/admins', e));
 
   useEffect(() => { load(); }, []);
+
+  useEffect(() => {
+    if (!showAdd) return;
+    adminFetch('/api/admin/persons')
+      .then((r) => (r && r.ok ? r.json() : []))
+      .then((d) => setMembers(Array.isArray(d) ? d : []))
+      .catch((e) => console.warn('Fetch failed: /api/admin/persons', e));
+  }, [showAdd]);
+  const candidates = members.filter((m) => m.has_profile && !admins.some((a) => a.person_id === m.id));
+
+  const promote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!memberId) return;
+    setSaving(true);
+    try {
+      const res = await adminFetch('/api/admin/admins/promote', { method: 'POST', ...jsonBody({ personId: Number(memberId) }) });
+      if (!res) return;
+      if (!res.ok) throw new Error(await errorText(res));
+      toast.success('Mitglied ist jetzt Admin');
+      setMemberId('');
+      setShowAdd(false);
+      load();
+    } catch (err: any) {
+      toast.error(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -89,10 +120,10 @@ function AdminsPanel() {
   const confirmDelete = async () => {
     if (toDelete === null) return;
     try {
-      const res = await adminFetch(`/api/admin/admins/${toDelete}`, { method: 'DELETE' });
+      const res = await adminFetch(`/api/admin/admins/${toDelete.id}`, { method: 'DELETE' });
       if (!res) return;
       if (!res.ok) throw new Error(await errorText(res));
-      toast.success('Admin gelöscht');
+      toast.success('Admin-Rechte entzogen');
       load();
     } catch (err: any) {
       toast.error(err.message);
@@ -111,10 +142,20 @@ function AdminsPanel() {
       }
     >
       {showAdd && (
+        <form onSubmit={promote} className="mb-4 space-y-3 border-b border-border pb-4">
+          <Select id="new-admin-member" label="Mitglied zum Admin machen" hint="Die Anmeldung bleibt dieselbe." value={memberId} onChange={(e) => setMemberId(e.target.value)}>
+            <option value="">{candidates.length ? 'Mitglied wählen' : 'Kein Mitglied mit Konto vorhanden'}</option>
+            {candidates.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+          </Select>
+          <Button type="submit" block icon={Check} loading={saving} disabled={!memberId}>Zum Admin machen</Button>
+        </form>
+      )}
+      {showAdd && (
         <form onSubmit={create} className="mb-4 space-y-3 border-b border-border pb-4">
+          <p className="text-sm text-text-muted">Oder ein neues Konto mit Admin-Rechten anlegen:</p>
           <Input id="new-admin-username" label="Benutzername" autoComplete="off" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="z. B. tom_orga" />
           <Input id="new-admin-password" label="Start-Passwort" hint="Mindestens 8 Zeichen" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          <Button type="submit" block icon={Check} loading={saving} disabled={!username || password.length < 8}>Admin anlegen</Button>
+          <Button type="submit" variant="secondary" block icon={Check} loading={saving} disabled={!username || password.length < 8}>Neues Admin-Konto anlegen</Button>
         </form>
       )}
       {admins.length === 0 ? (
@@ -128,7 +169,7 @@ function AdminsPanel() {
               {currentUser && admin.id === currentUser.id ? (
                 <Sticker tone="accent">Du</Sticker>
               ) : (
-                <IconButton icon={Trash2} label={`Admin @${admin.username} löschen`} variant="danger" onClick={() => setToDelete(admin.id)} />
+                <IconButton icon={Trash2} label={`@${admin.username} die Admin-Rechte entziehen`} variant="danger" onClick={() => setToDelete(admin)} />
               )}
             </li>
           ))}
@@ -136,9 +177,9 @@ function AdminsPanel() {
       )}
       <ConfirmModal
         isOpen={toDelete !== null}
-        title="Admin löschen"
-        message="Diesen Admin-Account wirklich löschen?"
-        confirmLabel="Löschen"
+        title="Admin-Rechte entziehen"
+        message={`@${toDelete?.username ?? ''} bleibt Mitglied und kann sich weiter anmelden, sieht aber die Verwaltung nicht mehr.`}
+        confirmLabel="Rechte entziehen"
         onConfirm={confirmDelete}
         onCancel={() => setToDelete(null)}
       />

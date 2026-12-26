@@ -1,5 +1,5 @@
 import { browserSupportsWebAuthn, platformAuthenticatorIsAvailable, startAuthentication, startRegistration } from '@simplewebauthn/browser';
-import { normalizeLoginIdentifier, type LoginMode } from './authIdentifiers';
+import { normalizeLoginIdentifier } from './authIdentifiers';
 
 const LAST_WEBAUTHN_USERNAME_KEY = 'jt_webauthn_username';
 
@@ -73,13 +73,13 @@ export async function removePasskey(id: string): Promise<void> {
   if (!res.ok) throw new Error(data.error || 'Fingerabdruck konnte nicht entfernt werden');
 }
 
-export async function loginWithPasskey(username: string, accountType: LoginMode): Promise<{ token?: string; role?: string }> {
+export async function loginWithPasskey(username: string): Promise<{ token?: string; role?: string }> {
   const cleanUsername = normalizeLoginIdentifier(username);
   const optionsRes = await fetch('/api/auth/webauthn/login/options', {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: cleanUsername, accountType }),
+    body: JSON.stringify({ username: cleanUsername }),
   });
   const options = await optionsRes.json().catch(() => ({}));
   if (!optionsRes.ok) throw new Error(options.error || 'Fingerabdruck konnte nicht vorbereitet werden');
@@ -89,7 +89,7 @@ export async function loginWithPasskey(username: string, accountType: LoginMode)
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ response, challenge: options.challenge, username: cleanUsername, accountType }),
+    body: JSON.stringify({ response, challenge: options.challenge, username: cleanUsername }),
   });
   const result = await verifyRes.json().catch(() => ({}));
   if (!verifyRes.ok || !result.success) throw new Error(result.error || 'Fingerabdruck-Login fehlgeschlagen');

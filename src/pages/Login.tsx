@@ -1,20 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Lock, User, ArrowRight, Shield, Fingerprint, KeyRound } from 'lucide-react';
+import { Lock, User, ArrowRight, Fingerprint, KeyRound } from 'lucide-react';
 import AuthShell from '../components/AuthShell';
 import GoogleButton from '../components/GoogleButton';
 import { GOOGLE_RESULT_TEXT, startGoogleLogin, useGoogleEnabled } from '../lib/googleAuthClient';
 import Panel from '../components/ui/Panel';
 import Button, { ButtonLink } from '../components/ui/Button';
 import { Input } from '../components/ui/Field';
-import { cn } from '../lib/utils';
 import { getLastWebAuthnUsername, isWebAuthnAvailable, loginWithPasskey, registerPasskey, rememberWebAuthnUsername } from '../lib/webauthnClient';
 import { useAuth } from '../contexts/AuthContext';
-import { safeGetItem, safeRemoveItem, safeSetItem } from '../lib/storage';
-import { normalizeLoginIdentifier, resolvePreferredLoginMode, type LoginMode } from '../lib/authIdentifiers';
-
-const LOGIN_MODE_STORAGE_KEY = 'jt_orga_login_mode';
+import { storeSessionToken } from '../lib/sessionToken';
+import { normalizeLoginIdentifier } from '../lib/authIdentifiers';
 
 export default function Login() {
   const { refetch } = useAuth();
@@ -26,7 +23,6 @@ export default function Login() {
   const [temp2faToken, setTemp2faToken] = useState<string | null>(null);
   const [totpCode, setTotpCode] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [loginMode, setLoginMode] = useState<LoginMode>(() => resolvePreferredLoginMode(safeGetItem(LOGIN_MODE_STORAGE_KEY)));
   const [passkeyAvailable, setPasskeyAvailable] = useState(false);
   const [recoveryView, setRecoveryView] = useState<'login' | 'request' | 'complete'>('login');
   const [recoveryError, setRecoveryError] = useState('');
@@ -34,17 +30,6 @@ export default function Login() {
   const [resetCode, setResetCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-
-  const selectLoginMode = (mode: LoginMode) => {
-    if (isLoading) return;
-    setLoginMode(mode);
-    setRecoveryError('');
-    setRequestAcknowledged(false);
-    setResetCode('');
-    setNewPassword('');
-    setConfirmPassword('');
-    safeSetItem(LOGIN_MODE_STORAGE_KEY, mode);
-  };
 
   const postRecovery = (path: 'request' | 'complete', payload: Record<string, string>) => {
     // Both Vite entries install the same fetch interceptor, which bootstraps
@@ -70,7 +55,7 @@ export default function Login() {
     setRecoveryError('');
     setIsLoading(true);
     try {
-      const res = await postRecovery('request', { mode: loginMode, username: cleanUsername });
+      const res = await postRecovery('request', { username: cleanUsername });
       if (!res.ok) {
         setRecoveryError(res.status === 429 ? 'Zu viele Anfragen. Bitte später erneut versuchen.' : 'Anfrage konnte nicht gesendet werden. Bitte später erneut versuchen.');
         return;
@@ -93,7 +78,7 @@ export default function Login() {
     setRecoveryError('');
     setIsLoading(true);
     try {
-      const res = await postRecovery('complete', { mode: loginMode, username: cleanUsername, code: resetCode.trim(), newPassword });
+      const res = await postRecovery('complete', { username: cleanUsername, code: resetCode.trim(), newPassword });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         setRecoveryError(res.status === 429 ? 'Zu viele Versuche. Bitte später erneut versuchen.' : (typeof data.error === 'string' ? data.error : 'Code ungültig oder abgelaufen. Bitte erneut versuchen.'));
@@ -111,14 +96,6 @@ export default function Login() {
     } finally {
       setIsLoading(false);
     }
-  };
-
-  const rememberSuccessfulSession = (mode: LoginMode, token?: string) => {
-    const activeTokenKey = mode === 'admin' ? 'vereinsrunde_admin_token' : 'vereinsrunde_person_token';
-    const staleTokenKey = mode === 'admin' ? 'vereinsrunde_person_token' : 'vereinsrunde_admin_token';
-    safeRemoveItem(staleTokenKey);
-    if (token) safeSetItem(activeTokenKey, token);
-    safeSetItem(LOGIN_MODE_STORAGE_KEY, mode);
   };
 
   const postLoginRedirect = (): void => {
@@ -163,12 +140,8 @@ export default function Login() {
     setUsername(loginName);
     setIsLoading(true);
     try {
-      const data = await loginWithPasskey(loginName, loginMode);
-      const returnedMode: LoginMode = data.role === 'admin' ? 'admin' : 'member';
-      if (returnedMode !== loginMode) {
-        throw new Error('Der Passkey gehört nicht zum ausgewählten Kontotyp.');
-      }
-      rememberSuccessfulSession(returnedMode, data.token);
+      const data = await loginWithPasskey(loginName);
+      if (data.token) storeSessionToken(data.token);
       await refetch();
       toast.success('Mit Fingerabdruck angemeldet');
       postLoginRedirect();
@@ -179,90 +152,37 @@ export default function Login() {
     }
   };
 
-  // Login endpoint constants — explicit, no auto-fallback (privilege escalation prevention)
-  const ADMIN_LOGIN_ENDPOINT = '/api/auth/login';
-  const MEMBER_LOGIN_ENDPOINT = '/api/public/login';
-
-  const performLogin = async (endpoint: string) => {
-    // CSRF: server requires X-CSRF-Token header on all state-changing requests.
-    // Token is set as a non-httpOnly cookie by the server on first GET; read it here.
-    const csrfToken = document.cookie
-      .split('; ')
-      .find((c) => c.startsWith('csrf_token='))
-      ?.split('=')[1];
-    const cleanUsername = normalizeLoginIdentifier(username);
-    setUsername(cleanUsername);
-
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}),
-      },
-      body: JSON.stringify({ username: cleanUsername, password }),
-    });
-    return res;
+  /** Nach Passwort bzw. 2FA-Code: Sitzung merken und in die App wechseln. */
+  const finishLogin = async (token?: string) => {
+    if (token) storeSessionToken(token);
+    await refetch();
+    await offerPasskeyEnrollment(normalizeLoginIdentifier(username || getLastWebAuthnUsername()));
+    toast.success('Erfolgreich angemeldet');
+    postLoginRedirect();
   };
 
-  // Admin-only login — never falls back to member endpoint
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanUsername = normalizeLoginIdentifier(username);
+    setUsername(cleanUsername);
     setIsLoading(true);
-
     try {
-      const res = await performLogin(ADMIN_LOGIN_ENDPOINT);
-
-      if (res.ok) {
-        const data = await res.json().catch(() => ({}));
-        if (data.twoFactorRequired) {
-          setTemp2faToken(data.tempToken);
-          toast.success('Code aus der Authenticator-App erforderlich');
-          setIsLoading(false);
-          return;
-        }
-        rememberSuccessfulSession('admin', data.token);
-        await offerPasskeyEnrollment(normalizeLoginIdentifier(username));
-        await refetch();
-        toast.success('Erfolgreich angemeldet');
-        postLoginRedirect();
-        return;
-      }
-
-      // KEIN automatischer Fallback zu /api/public/login — Member muss explizit
-      // den "Als Mitglied anmelden"-Button klicken.
+      // CSRF-Header ergänzt der fetch-Interceptor.
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: cleanUsername, password }),
+      });
       const data = await res.json().catch(() => ({}));
-      toast.error(`${data.error || 'Anmeldung fehlgeschlagen.'} Kontotyp prüfen: Oben „Mitglied“ wählen, falls du kein Verwaltungskonto hast.`);
-      setIsLoading(false);
-    } catch (e) {
+      if (!res.ok) toast.error(data.error || 'Anmeldung fehlgeschlagen.');
+      else if (data.twoFactorRequired) {
+        setTemp2faToken(data.tempToken);
+        toast.success('Code aus der Authenticator-App erforderlich');
+      } else await finishLogin(data.token);
+    } catch {
       toast.error('Netzwerkfehler');
-      setIsLoading(false);
-    }
-  };
-
-  // Member-only login — ruft NUR /api/public/login auf, niemals /api/auth/login
-  const handleMemberLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsLoading(true);
-
-    try {
-      const res = await performLogin(MEMBER_LOGIN_ENDPOINT);
-
-      if (res.ok) {
-        const data = await res.json().catch(() => ({}));
-        rememberSuccessfulSession('member', data.token);
-        await refetch();
-        await offerPasskeyEnrollment(normalizeLoginIdentifier(username));
-        toast.success('Erfolgreich angemeldet');
-        postLoginRedirect();
-        return;
-      }
-
-      const data = await res.json().catch(() => ({}));
-      toast.error(`${data.error || 'Anmeldung fehlgeschlagen.'} Kontotyp prüfen: Oben „Verwaltung“ wählen, falls du ein Verwaltungskonto nutzt.`);
-      setIsLoading(false);
-    } catch (e) {
-      toast.error('Netzwerkfehler');
+    } finally {
       setIsLoading(false);
     }
   };
@@ -280,11 +200,7 @@ export default function Login() {
 
       if (res.ok) {
         const data = await res.json().catch(() => ({}));
-        rememberSuccessfulSession('admin', data.token);
-        await offerPasskeyEnrollment(normalizeLoginIdentifier(username || getLastWebAuthnUsername()));
-        await refetch();
-        toast.success('Erfolgreich angemeldet');
-        postLoginRedirect();
+        await finishLogin(data.token);
       } else {
         const data = await res.json().catch(() => ({}));
         toast.error(data.error || 'Verifizierung fehlgeschlagen');
@@ -296,30 +212,15 @@ export default function Login() {
     }
   };
 
-  const modes: { id: LoginMode; label: string; icon: typeof User }[] = [
-    { id: 'member', label: 'Mitglied', icon: User },
-    { id: 'admin', label: 'Verwaltung', icon: Shield },
-  ];
-
   return (
     <AuthShell title="Anmeldung" showOverview>
       <Panel padding="lg" className="sm:p-6">
         {recoveryView !== 'login' ? (
           <div className="space-y-4">
             <h2 className="font-display text-lg font-bold text-text">{recoveryView === 'request' ? 'Passwort vergessen?' : 'Passwort zurücksetzen'}</h2>
-            <div className="grid grid-cols-2 gap-1 rounded-md border border-border bg-surface-muted p-1" role="group" aria-label="Kontotyp auswählen">
-              {modes.map((m) => (
-                <button key={m.id} type="button" disabled={isLoading} aria-pressed={loginMode === m.id}
-                  onClick={() => selectLoginMode(m.id)}
-                  className={cn('min-h-11 rounded-sm px-3 text-sm font-semibold', loginMode === m.id ? 'bg-accent text-accent-foreground' : 'text-text-dim hover:text-text')}>
-                  {m.label}
-                </button>
-              ))}
-            </div>
-            <p className="text-sm text-text-muted">Wähle das Konto, dessen Passwort du zurücksetzen möchtest. Verwaltung und Mitglied sind getrennte Konten.</p>
             {requestAcknowledged && recoveryView === 'request' && (
               <p role="status" className="rounded-md border border-border bg-surface-muted p-3 text-sm text-text">
-                Falls für diesen Kontotyp und Benutzernamen ein Konto besteht, erhält die Verwaltung eine Anfrage. Nach Freigabe bekommst du den Einmalcode direkt von der Verwaltung. Es wird keine automatische Nachricht versendet.
+                Falls es ein Konto mit diesem Benutzernamen gibt, erhält die Verwaltung eine Anfrage. Nach Freigabe bekommst du den Einmalcode direkt von der Verwaltung. Es wird keine automatische Nachricht versendet.
               </p>
             )}
             {recoveryError && <p role="alert" className="text-sm text-danger">{recoveryError}</p>}
@@ -391,39 +292,12 @@ export default function Login() {
             </Button>
           </form>
         ) : (
-          <form onSubmit={loginMode === 'admin' ? handleLogin : handleMemberLogin} className="space-y-4">
-            {/* Kontotyp: zwei Schalter (aria-pressed) in der Optik der segmentierten Tabs */}
-            <div className="grid grid-cols-2 gap-1 rounded-md border border-border bg-surface-muted p-1" role="group" aria-label="Kontotyp auswählen">
-              {modes.map((m) => {
-                const active = loginMode === m.id;
-                const Icon = m.icon;
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => selectLoginMode(m.id)}
-                    aria-pressed={active}
-                    className={cn(
-                      'flex min-h-11 items-center justify-center gap-1.5 rounded-sm px-3 text-sm font-semibold tracking-[0.08em] transition-colors',
-                      'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
-                      active ? 'bg-accent text-accent-foreground' : 'text-text-dim hover:bg-surface-elevated hover:text-text',
-                    )}
-                  >
-                    <Icon className="h-4 w-4" aria-hidden="true" />
-                    {m.label}
-                  </button>
-                );
-              })}
-            </div>
+          <form onSubmit={handleLogin} className="space-y-4">
             {googleResult && (
               <p role="alert" className="rounded-md border border-border bg-surface-muted p-3 text-sm text-text">
                 {GOOGLE_RESULT_TEXT[googleResult] ?? GOOGLE_RESULT_TEXT.fehler}
               </p>
             )}
-            <p className="text-sm leading-relaxed text-text-dim">
-              {loginMode === 'admin' ? 'Verwaltungskonto. Kein Wechsel zum Mitgliederkonto.' : 'Mitgliederkonto. Kein Wechsel zum Verwaltungskonto.'}
-            </p>
-
             <Input
               id="login-user"
               label="Benutzername"
@@ -454,7 +328,7 @@ export default function Login() {
             />
 
             <Button type="submit" variant="primary" size="lg" block iconRight={ArrowRight} loading={isLoading}>
-              {loginMode === 'admin' ? 'Als Verwaltung anmelden' : 'Als Mitglied anmelden'}
+              Anmelden
             </Button>
             <Button variant="ghost" block onClick={() => { setRecoveryError(''); setRecoveryView('request'); }}>
               Passwort vergessen?
@@ -477,14 +351,9 @@ export default function Login() {
 
       <div className="mt-6">
         <p className="bc-label mb-3">Noch kein Konto</p>
-        <div className="grid gap-2 min-[420px]:grid-cols-2">
-          <ButtonLink to="/register-request" variant="secondary">
-            Zugang anfragen
-          </ButtonLink>
-          <ButtonLink to="/register" variant="secondary">
-            Registrieren
-          </ButtonLink>
-        </div>
+        <ButtonLink to="/register" variant="secondary" block>
+          Registrieren
+        </ButtonLink>
         <ButtonLink to="/datenschutz" variant="ghost" size="sm" block className="mt-3">
           Datenschutzerklärung
         </ButtonLink>

@@ -3,6 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
 import { canonicalizeLoginIdentifier } from '../lib/authIdentifiers.ts';
+import { importTeamAccounts } from './accounts.ts';
 import { initSchema } from './schema.ts';
 import { assertTeamId, currentTeamId, DEFAULT_TEAM_ID, listTeamIds, teamDir, type TeamId } from './teams.ts';
 
@@ -173,6 +174,7 @@ function openTeamDatabase(id: TeamId): Database.Database {
 
     decryptOnRead(db);
     initSchema(db, { seedAdmin: id === DEFAULT_TEAM_ID });
+    importTeamAccounts(db, id);
     return db;
   } catch (err) {
     db.close();

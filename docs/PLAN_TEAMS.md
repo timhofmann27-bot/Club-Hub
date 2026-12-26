@@ -1,6 +1,6 @@
 # Plan: Erst Konto, dann Team
 
-Stand: 26.12.2026 · Etappe 1 ist gebaut, 2–5 sind offen.
+Stand: 26.12.2026 · Etappe 1 ist live, Etappe 2 ist gebaut, 3–5 sind offen.
 
 ## Ziel
 
@@ -20,7 +20,7 @@ Stand: 26.12.2026 · Etappe 1 ist gebaut, 2–5 sind offen.
 
 ## Ausgangslage
 
-Die App kennt heute genau einen Verein. Die Datenbank hat 52 Tabellen, und rund 500 Stellen im Code greifen darauf zu, ohne nach Verein zu unterscheiden. Konto und Mitgliedschaft sind dasselbe (`persons`), Admins stehen zusätzlich in `admin_users`.
+Vor dem Umbau kannte die App genau einen Verein. Die Datenbank hat 52 Tabellen, und rund 500 Stellen im Code greifen darauf zu, ohne nach Verein zu unterscheiden. Konto und Mitgliedschaft sind dasselbe (`persons`), Admins stehen zusätzlich in `admin_users`.
 
 ## Entscheidung: eine Datenbankdatei pro Team
 
@@ -51,9 +51,10 @@ Team 1 zieht bewusst nicht um: So braucht das Update keinen Dateiumzug, und die 
 |---|---|
 | `accounts` | Anmeldename, Passwort-Hash, Google-ID, Name, Sperre nach Fehlversuchen |
 | `teams` | ID, Name, Status |
-| `memberships` | Konto ↔ Team, Rolle (`admin`/`member`), zugehörige `person_id` im Team |
+| `memberships` | Konto ↔ Team, zugehörige `person_id` im Team. Die Admin-Rolle steht im Team selbst (`admin_users`) |
 | `team_invites` | Code (nur als Hash), Team, Ablauf, maximale Nutzungen, widerrufen |
 | `join_requests` | Beitrittsanfrage eines Kontos, Status |
+| `password_reset_requests` | „Passwort vergessen“, je Team |
 | `passkeys`, `push_subscriptions`, `revoked_sessions` | gehören zum Konto, nicht zum Team |
 
 `persons` bleibt in jedem Team als Mitgliedsprofil. So funktionieren alle bestehenden Verknüpfungen weiter.
@@ -76,9 +77,10 @@ Jede Etappe wird einzeln getestet und kann einzeln live gehen.
 
 **2. Konten.** `accounts.db`, Übernahme der bestehenden Mitglieder und Admins, neue Sitzung, Anmeldung mit Passwort, Google und Passkey. Admin ist danach eine Rolle im Team; die Umschaltung „Mitglied/Verwaltung“ beim Anmelden entfällt.
 Dazu gehören: Rate-Limits nach Konto statt nach `person_id`, und Aktionsfotos nur noch für angemeldete Mitglieder des Teams (heute schützt sie allein der zufällige Dateiname).
+Vorhandene Admins mit eigenem und verknüpftem Mitgliedskonto werden zu einem Konto; beide bisherigen Passwörter gelten, bis ein neues gesetzt wird.
 *Fertig, wenn:* bestehende Nutzer sich mit ihren bisherigen Daten anmelden können.
 
-**3. Beitreten.** Registrierung ohne Schlüssel, Startseite ohne Team, Link `/beitreten/<code>`, Code eintippen, Einladung widerrufen. „Zugang anfragen“ wird zur Beitrittsanfrage mit sichtbarem Status, damit entfällt der falsche Hinweis auf eine Nachricht.
+**3. Beitreten.** Registrierung ohne Schlüssel, Startseite ohne Team, Link `/beitreten/<code>`, Code eintippen, Einladung widerrufen. Das alte „Zugang anfragen“ ist schon entfernt; an seine Stelle tritt eine Beitrittsanfrage mit sichtbarem Status, damit entfällt der falsche Hinweis auf eine Nachricht.
 *Fertig, wenn:* der Weg Link → Google → Team auf dem Handy durchläuft.
 
 **4. Mehrere Teams.** Team gründen (mit Vorlagen-Auswahl), Umschalter, Team verlassen, Team löschen. Zwischenspeicher und Offline-Warteschlangen im Browser je Team trennen. Push nennt das Team und öffnet das richtige.

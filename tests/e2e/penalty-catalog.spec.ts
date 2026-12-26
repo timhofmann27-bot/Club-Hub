@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'fs';
 import path from 'path';
-import { openTestDb } from './helpers/e2eDb.ts';
+import { addTestAccount, openTestDb, removeTestAccount } from './helpers/e2eDb.ts';
 
 /**
  * Strafenkatalog + Strafen (/strafenkatalog):
@@ -54,6 +54,7 @@ test.describe.serial('Strafenkatalog und Strafen', () => {
     );
     db.prepare('INSERT INTO penalty_catalog (title, is_active) VALUES (?, 0)').run(inactiveTitle);
     db.close();
+    await addTestAccount(personId, `e2e-strafe-${stamp}`);
   });
 
   test.afterAll(async () => {
@@ -63,6 +64,7 @@ test.describe.serial('Strafenkatalog und Strafen', () => {
     db.prepare('DELETE FROM persons WHERE id = ?').run(personId);
     db.prepare('DELETE FROM penalty_catalog WHERE title IN (?, ?, ?)').run(title, inactiveTitle, moneyTitle);
     db.close();
+    await removeTestAccount(personId);
   });
 
   test('Admin legt Eintrag an und vergibt ihn', async ({ page, context }) => {

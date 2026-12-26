@@ -9,14 +9,14 @@ declare global {
         id: number;
         username: string;
       };
-      adminToken?: string;
+      account?: { id: number; username: string };
+      role?: 'admin' | 'member';
       person?: {
         id: number;
         user_id: number;
         name: string;
         role: string;
       };
-      personToken?: string;
     }
   }
 }

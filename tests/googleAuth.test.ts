@@ -52,6 +52,8 @@ test('Google-Anmeldung über HTTP', async (t) => {
   const { getTeamDb } = await import('../src/db/index.ts');
   const { DEFAULT_TEAM_ID, teamContext } = await import('../src/db/teams.ts');
   const db = getTeamDb(DEFAULT_TEAM_ID);
+  const { importTeamAccounts } = await import('../src/db/accounts.ts');
+  const importAccounts = () => importTeamAccounts(db, DEFAULT_TEAM_ID);
   const { googleAuthRouter } = await import('../src/api/routes/googleAuth.ts');
   const { publicRouter } = await import('../src/api/routes/member.ts');
   const { default: express } = await import('express');
@@ -149,6 +151,7 @@ test('Google-Anmeldung über HTTP', async (t) => {
 
   await t.test('gleiche E-Mail verknüpft kein fremdes Konto', async () => {
     db.prepare("INSERT INTO persons (name, username, email, password_hash) VALUES ('Opfer', 'opfer', 'max@example.com', 'x')").run();
+    importAccounts();
     assert.match((await signIn(browser(), 'angreifer')).location, /^\/register\?google=1/);
   });
 
@@ -168,6 +171,7 @@ test('Google-Anmeldung über HTTP', async (t) => {
     const { url } = (await b('/auth/google/link', 'POST')).body;
     assert.equal((await comeBack(b, url, 'neu')).location, '/einstellungen?tab=konto&google=verknuepft');
     db.prepare("INSERT INTO persons (name, username, google_id) VALUES ('Zwei', 'zwei', 'zwei')").run();
+    importAccounts();
     const second = browser();
     await signIn(second, 'zwei');
     const again = (await second('/auth/google/link', 'POST')).body.url;

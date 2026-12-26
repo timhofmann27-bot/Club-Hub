@@ -68,7 +68,7 @@ export default function Register() {
     <AuthShell
       eyebrow="Profil anlegen"
       title="Registrieren"
-      subtitle="Mit deinem Zugangsschlüssel legst du dein Profil an."
+      subtitle="Den Zugangsschlüssel bekommst du von deinem Verein."
 
     >
       <OnboardingWizard

@@ -15,7 +15,8 @@ type PersonsTab = "mitglieder" | "stuetzpunkte" | "anfragen";
 /**
  * /persons – Mitglieder für alle, für Admins zusätzlich die Reiter
  * Stützpunkte und Anfragen. Der Reiter steht in der URL (`?tab=`), damit
- * Benachrichtigungen direkt dorthin verlinken (z. B. neue Zugangsanfrage).
+ * Benachrichtigungen direkt dorthin verlinken (z. B. auf alte Zugangsanfragen).
+ * „Anfragen“ erscheint nur, solange noch welche gespeichert sind; neue gibt es nicht mehr.
  */
 export default function Persons() {
   const isAdmin = useIsAdmin();
@@ -23,6 +24,7 @@ export default function Persons() {
   const [members, setMembers] = useState<Person[]>([]);
   const [loading, setLoading] = useState(true);
   const [aktionen, setAktionen] = useState<any[]>([]);
+  const [hasRequests, setHasRequests] = useState(false);
   const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
 
   const requested = searchParams.get("tab");
@@ -58,7 +60,11 @@ export default function Persons() {
       .catch((e) => console.warn("Fetch failed: /api/admin/events", e));
     fetch("/api/admin/registration-requests")
       .then((r) => (r.ok ? r.json() : []))
-      .then((d) => setPendingRequestsCount(Array.isArray(d) ? d.filter((r: any) => !r.status || r.status === "pending").length : 0))
+      .then((d) => {
+        const requests: any[] = Array.isArray(d) ? d : [];
+        setHasRequests(requests.length > 0);
+        setPendingRequestsCount(requests.filter((r) => !r.status || r.status === "pending").length);
+      })
       .catch((e) => console.warn("Fetch failed: /api/admin/registration-requests", e));
   }, [isAdmin, fetchMembers]);
 
@@ -68,7 +74,7 @@ export default function Persons() {
   const tabs = [
     { id: "mitglieder", label: "Mitglieder", icon: Users },
     { id: "stuetzpunkte", label: "Stützpunkte", icon: FolderPlus },
-    { id: "anfragen", label: "Anfragen", icon: UserPlus, count: pendingRequestsCount },
+    ...(hasRequests || tab === "anfragen" ? [{ id: "anfragen", label: "Anfragen", icon: UserPlus, count: pendingRequestsCount }] : []),
   ];
 
   return (

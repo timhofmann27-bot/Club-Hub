@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Backup aller Teams: Datenbank (Online-Backup, WAL-sicher) und Bilder.
 //
+//   backups/accounts-<zeit>.db          Konten aller Teams
 //   backups/data-<zeit>.db              Team 1 (Datenbank)
 //   backups/files-<zeit>/{photos,merch} Team 1 (Bilder)
 //   backups/teams/<id>/…                weitere Teams, gleicher Aufbau
@@ -48,7 +49,7 @@ function backupFiles(sourceDir, targetDir, stamp) {
 }
 
 function removeOld(targetDir) {
-  for (const pattern of [/^data-.+\.db$/, /^files-\d{4}-[\dTZ-]+$/]) {
+  for (const pattern of [/^accounts-.+\.db$/, /^data-.+\.db$/, /^files-\d{4}-[\dTZ-]+$/]) {
     for (const name of names(targetDir, pattern).slice(0, -KEEP)) {
       fs.rmSync(path.join(targetDir, name), { recursive: true, force: true });
       console.log('Altes Backup entfernt:', name);
@@ -56,16 +57,20 @@ function removeOld(targetDir) {
   }
 }
 
+async function backupDatabase(source, target) {
+  const db = new Database(source, { fileMustExist: true });
+  try {
+    await db.backup(target);
+  } finally {
+    db.close();
+  }
+}
+
 async function backupTeam(id, sourceDir, targetDir) {
   fs.mkdirSync(targetDir, { recursive: true, mode: 0o700 });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const file = path.join(targetDir, `data-${stamp}.db`);
-  const db = new Database(path.join(sourceDir, 'data.db'), { fileMustExist: true });
-  try {
-    await db.backup(file);
-  } finally {
-    db.close();
-  }
+  await backupDatabase(path.join(sourceDir, 'data.db'), file);
   const count = backupFiles(sourceDir, targetDir, stamp);
   removeOld(targetDir);
   console.log(`Team ${id}: ${file} (${count} Bilder)`);
@@ -75,6 +80,20 @@ const teams = [['1', DATA_DIR, BACKUP_DIR]];
 for (const id of names(path.join(DATA_DIR, 'teams'), /^[a-z0-9][a-z0-9-]{0,39}$/)) {
   const dir = path.join(DATA_DIR, 'teams', id);
   if (id !== '1' && fs.existsSync(path.join(dir, 'data.db'))) teams.push([id, dir, path.join(BACKUP_DIR, 'teams', id)]);
+}
+
+// Fehlt nur, wenn die App seit dem Umstieg auf Konten noch nicht lief.
+const accounts = path.join(DATA_DIR, 'accounts.db');
+if (fs.existsSync(accounts)) {
+  try {
+    fs.mkdirSync(BACKUP_DIR, { recursive: true, mode: 0o700 });
+    const file = path.join(BACKUP_DIR, `accounts-${new Date().toISOString().replace(/[:.]/g, '-')}.db`);
+    await backupDatabase(accounts, file);
+    console.log('Konten:', file);
+  } catch (err) {
+    console.error('Backup der Konten fehlgeschlagen:', err);
+    process.exitCode = 1;
+  }
 }
 
 for (const team of teams) {

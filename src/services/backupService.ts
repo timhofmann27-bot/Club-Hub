@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import type Database from 'better-sqlite3';
-import { teamBackupDir } from '../db/teams.ts';
+import { currentTeamId, DEFAULT_TEAM_ID, teamBackupDir } from '../db/teams.ts';
 
 const MAX_BACKUPS = 10;
 
@@ -32,6 +32,12 @@ export async function createDatabaseBackup(
     await (targetDb as any).backup(backupPath);
   } else {
     targetDb.prepare('VACUUM INTO ?').run(backupPath);
+  }
+
+  // Konten gelten für alle Teams und gehören zum Stand des Betreibers.
+  if (!database && currentTeamId() === DEFAULT_TEAM_ID) {
+    const { getAccountsDb } = await import('../db/accounts.ts');
+    await getAccountsDb().backup(path.join(backupDir, `accounts-${timestamp}.db`));
   }
 
   const stat = fs.statSync(backupPath);
@@ -66,17 +72,19 @@ export function listDatabaseBackups(backupDir = teamBackupDir()): BackupInfo[] {
 export function cleanOldBackups(backupDir = teamBackupDir(), max = MAX_BACKUPS): void {
   if (!fs.existsSync(backupDir)) return;
 
-  const backups = fs
-    .readdirSync(backupDir)
-    .filter((f) => f.startsWith('data-') && f.endsWith('.db'))
-    .map((f) => ({ name: f, time: fs.statSync(path.join(backupDir, f)).mtime.getTime() }))
-    .sort((a, b) => b.time - a.time);
+  for (const prefix of ['data-', 'accounts-']) {
+    const backups = fs
+      .readdirSync(backupDir)
+      .filter((f) => f.startsWith(prefix) && f.endsWith('.db'))
+      .map((f) => ({ name: f, time: fs.statSync(path.join(backupDir, f)).mtime.getTime() }))
+      .sort((a, b) => b.time - a.time);
 
-  for (let i = max; i < backups.length; i++) {
-    try {
-      fs.unlinkSync(path.join(backupDir, backups[i].name));
-    } catch {
-      // Ignorieren falls bereits entfernt
+    for (const { name } of backups.slice(max)) {
+      try {
+        fs.unlinkSync(path.join(backupDir, name));
+      } catch {
+        // Ignorieren falls bereits entfernt
+      }
     }
   }
 }
