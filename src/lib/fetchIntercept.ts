@@ -10,6 +10,7 @@
  */
 
 import { readSessionToken, storeSessionToken } from './sessionToken';
+import { adoptTeamFromUrl, readTeam } from './teamSelection';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -76,6 +77,8 @@ function adoptRenewedSessionToken(response: Response): void {
  */
 export function installFetchInterceptor(): void {
   const originalFetch = window.fetch.bind(window);
+  // Push-/Share-Links mit ?team=<id> wählen das Team, bevor der erste Request geht.
+  adoptTeamFromUrl();
 
   window.fetch = async (input, init) => {
     const url = getUrl(input);
@@ -83,6 +86,22 @@ export function installFetchInterceptor(): void {
     const isApi = isSameOriginApi(url);
 
     if (isApi) {
+      // 0) Team-Kopfzeile: welches Team der Nutzer gerade ansieht. Explizit
+      //    gesetzte Köpfe (z. B. Offline-Warteschlangen) bleiben unangetastet.
+      const team = readTeam();
+      if (team) {
+        if (input instanceof Request) {
+          const newHeaders = new Headers(input.headers);
+          if (!newHeaders.has('X-Team')) newHeaders.set('X-Team', team);
+          input = new Request(input, { headers: newHeaders });
+        } else {
+          init = init || {};
+          const newHeaders = new Headers(init.headers || {});
+          if (!newHeaders.has('X-Team')) newHeaders.set('X-Team', team);
+          init.headers = newHeaders;
+        }
+      }
+
       // 1) Authorization header from localStorage (for Capacitor APK / Bearer-auth)
       const token = readSessionToken();
       if (token) {

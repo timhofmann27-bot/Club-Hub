@@ -68,6 +68,17 @@ registerRoute(
     cacheName: 'api-cache',
     networkTimeoutSeconds: 4,
     plugins: [
+      {
+        // Jedes Team bekommt seinen eigenen Cache-Eintrag; Team 1 behält die
+        // nackte URL (Kompatibilität mit vorhandenen Offline-Ständen).
+        cacheKeyWillBeUsed: async ({ request }: { request: Request }) => {
+          const team = request.headers.get('X-Team');
+          if (!team || team === '1') return request;
+          const url = new URL(request.url);
+          url.searchParams.set('__team', team);
+          return url.toString();
+        },
+      },
       new ExpirationPlugin({
         maxEntries: 200,
         maxAgeSeconds: 60 * 60 * 24 * 7,
@@ -114,6 +125,7 @@ self.addEventListener('push', (event: PushEvent) => {
   const icon = typeof data.icon === 'string' ? data.icon : '/icon-192.png';
   const tag = typeof data.tag === 'string' ? data.tag : undefined;
   const token = typeof data.token === 'string' ? data.token : undefined;
+  const team = typeof data.team === 'string' || typeof data.team === 'number' ? String(data.team) : undefined;
   const actions = Array.isArray(data.actions)
     ? data.actions
         .filter((a: any) => a && typeof a.action === 'string' && typeof a.title === 'string')
@@ -135,7 +147,7 @@ self.addEventListener('push', (event: PushEvent) => {
         body,
         icon,
         badge: '/icon-192.png',
-        data: { url, token },
+        data: { url, token, team },
         tag,
         requireInteraction: false,
         // Notification-Actions (max. 2 — Android Chrome zeigt die ersten zwei)
@@ -193,6 +205,7 @@ self.addEventListener('notificationclick', (event: NotificationEvent) => {
   const targetUrl: string = action === 'rsvp-no' ? withDeclineFlag(baseUrl) : baseUrl;
   const status = RSVP_ACTIONS[action];
   const token = event.notification.data && event.notification.data.token;
+  const team = event.notification.data && event.notification.data.team;
 
   if (status && typeof token === 'string') {
     event.waitUntil(
@@ -202,7 +215,7 @@ self.addEventListener('notificationclick', (event: NotificationEvent) => {
         try {
           const res = await fetch(`/api/public/invite/${encodeURIComponent(token)}/respond`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', ...(team ? { 'X-Team': String(team) } : {}) },
             body: JSON.stringify({ status }),
           });
           if (res.ok) {

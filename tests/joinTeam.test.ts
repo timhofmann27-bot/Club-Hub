@@ -63,7 +63,7 @@ test('Erst Konto, dann Team', async (t) => {
     const { b, res } = await newAccount('mia', 'Mia Muster');
     assert.deepEqual(res.body, { success: true, status: 'account' });
     assert.equal(personCount(), before);
-    assert.deepEqual((await b('/auth/check')).body, { user: null, account: { username: 'mia', name: 'Mia Muster', hasPassword: true, joinRequest: null } });
+    assert.deepEqual((await b('/auth/check')).body, { user: null, account: { username: 'mia', name: 'Mia Muster', hasPassword: true, joinRequest: null, mayCreateTeam: false } });
     for (const route of ['/public/check', '/public/dashboard', '/public/members', '/public/profile', '/auth/account', '/auth/invites', '/admin/persons', '/admin/join-requests', '/calendar/events', '/public/merch/orders']) {
       assert.equal((await b(route)).status, 401, route);
     }
@@ -84,7 +84,7 @@ test('Erst Konto, dann Team', async (t) => {
     await b('/auth/login', 'POST', { username: 'mia', password: PW });
     // Abgetippt: Kleinbuchstaben, Strich und Leerzeichen sind egal.
     const typed = ` ${code.slice(0, 4).toLowerCase()}-${code.slice(4)} `;
-    assert.deepEqual((await b('/public/join', 'POST', { code: typed })).body, { status: 'joined' });
+    assert.deepEqual((await b('/public/join', 'POST', { code: typed })).body, { status: 'joined', team: '1' });
     assert.equal((await b('/auth/check')).body.user.role, 'member');
     assert.equal((await b('/public/profile')).body.name, 'Mia Muster');
     assert.equal((await b('/public/join', 'POST', { code })).status, 409);

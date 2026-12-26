@@ -326,6 +326,7 @@ export default function MemberProfile() {
             <p className="truncate font-display text-xl font-bold leading-tight text-text">{profile.name}</p>
             {profile.username && <p className="truncate text-sm text-text-dim">@{profile.username}</p>}
             <div className="mt-2 flex flex-wrap gap-1.5">
+              {profile.roles?.map((role) => <Sticker key={role} tone="info">{role}</Sticker>)}
               {profile.equipped_title && <Sticker tone="accent">{profile.equipped_title}</Sticker>}
             </div>
           </div>

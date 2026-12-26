@@ -1,4 +1,5 @@
 import type { ProfileData, InvitationWithEvent, DatePoll, Penalty } from '../types';
+import { removeTeamKeys, teamKey } from './teamSelection';
 
 // v2: Strafen statt Strikes – alte Caches haben eine andere Form.
 const CACHE_KEY = 'club-hub-dashboard-cache-v2';
@@ -18,7 +19,7 @@ export interface DashboardCacheData {
  */
 export function saveDashboardCache(data: DashboardCacheData) {
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify(data));
+    localStorage.setItem(teamKey(CACHE_KEY), JSON.stringify(data));
   } catch {
     // Speicher voll oder nicht verfügbar — Cache ist optional.
   }
@@ -26,7 +27,7 @@ export function saveDashboardCache(data: DashboardCacheData) {
 
 export function loadDashboardCache(): DashboardCacheData | null {
   try {
-    const raw = localStorage.getItem(CACHE_KEY);
+    const raw = localStorage.getItem(teamKey(CACHE_KEY));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as DashboardCacheData;
     if (!parsed || !Array.isArray(parsed.invitations)) return null;
@@ -38,7 +39,7 @@ export function loadDashboardCache(): DashboardCacheData | null {
 
 export function clearDashboardCache() {
   try {
-    localStorage.removeItem(CACHE_KEY);
+    removeTeamKeys(CACHE_KEY);
     localStorage.removeItem('club-hub-dashboard-cache-v1'); // Altlast vor Strafen-Umstellung
   } catch {}
 }
@@ -55,13 +56,13 @@ export interface AdminDashboardCacheData {
 
 export function saveAdminDashboardCache(data: AdminDashboardCacheData) {
   try {
-    localStorage.setItem(ADMIN_CACHE_KEY, JSON.stringify(data));
+    localStorage.setItem(teamKey(ADMIN_CACHE_KEY), JSON.stringify(data));
   } catch {}
 }
 
 export function loadAdminDashboardCache(): AdminDashboardCacheData | null {
   try {
-    const raw = localStorage.getItem(ADMIN_CACHE_KEY);
+    const raw = localStorage.getItem(teamKey(ADMIN_CACHE_KEY));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as AdminDashboardCacheData;
     if (!parsed || !Array.isArray(parsed.aktionen)) return null;
@@ -73,6 +74,6 @@ export function loadAdminDashboardCache(): AdminDashboardCacheData | null {
 
 export function clearAdminDashboardCache() {
   try {
-    localStorage.removeItem(ADMIN_CACHE_KEY);
+    removeTeamKeys(ADMIN_CACHE_KEY);
   } catch {}
 }

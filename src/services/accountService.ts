@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import bcrypt from '../api/bcryptCompat.ts';
 import { getAccountsDb, isLoginNameFree } from '../db/accounts.ts';
 import { db, getTeamDb } from '../db/index.ts';
-import { currentTeamId, type TeamId } from '../db/teams.ts';
+import { currentTeamId, DEFAULT_TEAM_ID, type TeamId } from '../db/teams.ts';
 import { canonicalizeLoginIdentifier } from '../lib/authIdentifiers.ts';
 import { isPersonLoginIdentifierAvailable } from '../lib/loginLookup.ts';
 
@@ -44,6 +44,16 @@ export function personOfAccount(accountId: number, teamId: TeamId = currentTeamI
   const row = getAccountsDb().prepare('SELECT person_id FROM memberships WHERE account_id = ? AND team_id = ?').get(accountId, teamId) as { person_id: number } | undefined;
   return row?.person_id ?? null;
 }
+
+export interface Membership { teamId: TeamId; personId: number }
+
+/** Alle Teams eines Kontos; das erste gilt, solange der Browser keines nennt. */
+export const membershipsOf = (accountId: number) => getAccountsDb().prepare(`
+  SELECT team_id AS teamId, person_id AS personId FROM memberships WHERE account_id = ? ORDER BY team_id != ?, created_at, team_id
+`).all(accountId, DEFAULT_TEAM_ID) as Membership[];
+
+export const isTeamAdmin = ({ teamId, personId }: Membership): boolean =>
+  !!getTeamDb(teamId).prepare('SELECT 1 FROM admin_users WHERE person_id = ?').get(personId);
 
 // Vergleich gegen einen festen Hash, damit „Konto unbekannt“ gleich lange dauert.
 const DUMMY_HASH = '$2b$10$nkb9SQMHLeA/foGAs9YTFOjejDYBjPi9bCny5WJSPrnvK.1z.Kzu2';
@@ -94,9 +104,21 @@ export function addMembership(accountId: number, personId: number, name: string)
   getAccountsDb().transaction(() => {
     run('INSERT OR IGNORE INTO teams (id) VALUES (?)', currentTeamId());
     run('INSERT INTO memberships (account_id, team_id, person_id) VALUES (?, ?, ?)', accountId, currentTeamId(), personId);
+    db.prepare('UPDATE persons SET has_account = 1 WHERE id = ?').run(personId);
+    copyPushSubscriptions(accountId, personId);
     mirrorCredentials(accountId);
     followDisplayName(personId, '', name);
   })();
+}
+
+/** Geräte, die schon Push bekommen, bekommen ihn auch vom neuen Team. */
+function copyPushSubscriptions(accountId: number, personId: number): void {
+  const other = membershipsOf(accountId).find((m) => m.teamId !== currentTeamId());
+  if (!other) return;
+  const add = db.prepare('INSERT OR REPLACE INTO push_subscriptions (person_id, endpoint, p256dh, auth) VALUES (?, ?, ?, ?)');
+  for (const s of getTeamDb(other.teamId).prepare('SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE person_id = ?').all(other.personId) as any[]) {
+    add.run(personId, s.endpoint, s.p256dh, s.auth);
+  }
 }
 
 /** Konto ohne Team löschen. Mit Team führt der Weg über das Profil (accountDeletion.ts). */
@@ -108,7 +130,10 @@ export function followDisplayName(personId: number, previous: string, name: stri
   const account = accountOfPerson(personId);
   if (!account || previous === name) return;
   getAccountsDb().transaction(() => {
-    run('DELETE FROM account_aliases WHERE account_id = ? AND login_key = ?', account.id, canonicalizeLoginIdentifier(previous));
+    // In einem anderen Team kann der alte Name noch gelten.
+    const stillUsed = membershipsOf(account.id).some((m) => m.teamId !== currentTeamId()
+      && getTeamDb(m.teamId).prepare('SELECT name FROM persons WHERE id = ?').pluck().get(m.personId) === previous);
+    if (!stillUsed) run('DELETE FROM account_aliases WHERE account_id = ? AND login_key = ?', account.id, canonicalizeLoginIdentifier(previous));
     if (isLoginNameFree(name)) run('INSERT INTO account_aliases (login_key, account_id) VALUES (?, ?)', canonicalizeLoginIdentifier(name), account.id);
   })();
 }
@@ -120,10 +145,13 @@ export function changeLoginName(accountId: number, username: string): void {
   getAccountsDb().transaction(() => {
     run('DELETE FROM account_aliases WHERE login_key = ?', canonicalizeLoginIdentifier(username));
     run('UPDATE accounts SET username = ?, username_key = ? WHERE id = ?', username, canonicalizeLoginIdentifier(username), accountId);
-    forEachMembership(accountId, (team, personId) => {
+    for (const { teamId, personId } of membershipsOf(accountId)) {
+      const team = getTeamDb(teamId);
       team.prepare('UPDATE admin_users SET username = ? WHERE person_id = ?').run(username, personId);
-      team.prepare('UPDATE persons SET username = ? WHERE id = ? AND username IS NOT NULL').run(username, personId);
-    });
+      // Heißt in einem Team schon jemand so, bleibt der Benutzername dort leer.
+      const shown = isPersonLoginIdentifierAvailable(team as any, username, personId) ? username : null;
+      team.prepare('UPDATE persons SET username = ? WHERE id = ? AND username IS NOT NULL').run(shown, personId);
+    }
   })();
 }
 
@@ -150,43 +178,48 @@ export function setTotpSecret(accountId: number, secret: string | null): void {
   })();
 }
 
-/** Mitglied verlässt das Team. Ein Konto ohne Team wird gelöscht. */
+/** Mitglied verlässt das Team. Das Konto bleibt – es gehört dem Menschen, nicht dem Team. */
 export function removeMembership(personId: number, teamId: TeamId = currentTeamId()): void {
   getAccountsDb().transaction(() => {
     const account = accountOfPerson(personId, teamId);
     if (!account) return;
     run('DELETE FROM memberships WHERE account_id = ? AND team_id = ?', account.id, teamId);
-    run('DELETE FROM accounts WHERE id = ? AND NOT EXISTS (SELECT 1 FROM memberships WHERE account_id = ?)', account.id, account.id);
+    getTeamDb(teamId).prepare('UPDATE persons SET has_account = 0 WHERE id = ?').run(personId);
   })();
 }
 
-function forEachMembership(accountId: number, fn: (team: ReturnType<typeof getTeamDb>, personId: number) => void): void {
-  const rows = getAccountsDb().prepare('SELECT team_id, person_id FROM memberships WHERE account_id = ?').all(accountId) as { team_id: string; person_id: number }[];
-  for (const m of rows) fn(getTeamDb(m.team_id), m.person_id);
-}
-
 /**
- * Kopie der Zugangsdaten beim Team. Maßgeblich ist immer accounts.db; die
- * Kopie hält die vorige App-Version lauffähig, und Mitgliederlisten erkennen
- * daran „hat ein Konto“. Entfällt vor Etappe 4 (docs/PLAN_TEAMS.md).
+ * Kopie der Zugangsdaten im ersten Team, damit die App-Version vor den
+ * gemeinsamen Konten im Notfall weiterläuft. Maßgeblich ist immer accounts.db;
+ * andere Teams bekommen nie Zugangsdaten.
  */
 function mirrorCredentials(accountId: number): void {
   const a = getAccount(accountId);
-  if (!a) return;
-  forEachMembership(accountId, (team, personId) => {
-    const admins = team.prepare('UPDATE admin_users SET password_hash = COALESCE(?, password_hash), totp_secret = ? WHERE person_id = ?')
-      .run(a.password_hash, a.totp_secret, personId).changes;
-    // Die vorige Version fragt Mitglieder nicht nach 2FA: Admins deshalb kein
-    // neues Mitglieds-Passwort geben, nur ein vorhandenes aktualisieren.
-    team.prepare(`UPDATE persons SET google_id = ?, google_email = ?, password_hash = CASE WHEN ? AND password_hash IS NULL THEN NULL ELSE ? END WHERE id = ?`)
-      .run(a.google_id, a.google_email, admins > 0 ? 1 : 0, a.password_hash, personId);
-  });
+  const personId = personOfAccount(accountId, DEFAULT_TEAM_ID);
+  if (!a || !personId) return;
+  const team = getTeamDb(DEFAULT_TEAM_ID);
+  const admins = team.prepare('UPDATE admin_users SET password_hash = COALESCE(?, password_hash), totp_secret = ? WHERE person_id = ?')
+    .run(a.password_hash, a.totp_secret, personId).changes;
+  // Die vorige Version fragt Mitglieder nicht nach 2FA: Admins deshalb kein
+  // neues Mitglieds-Passwort geben, nur ein vorhandenes aktualisieren.
+  team.prepare(`UPDATE persons SET google_id = ?, google_email = ?, password_hash = CASE WHEN ? AND password_hash IS NULL THEN NULL ELSE ? END WHERE id = ?`)
+    .run(a.google_id, a.google_email, admins > 0 ? 1 : 0, a.password_hash, personId);
+}
+
+/** Macht ein Mitglied mit Konto im aktuellen Team zum Admin. */
+export function promoteToAdmin(personId: number): number {
+  const a = accountOfPerson(personId);
+  if (!a) throw new Error('Mitglied ohne Konto');
+  // '!' passt auf kein Passwort; das echte setzt mirrorCredentials im ersten Team.
+  const id = Number(db.prepare("INSERT INTO admin_users (username, password_hash, person_id) VALUES (?, '!', ?)").run(a.username, personId).lastInsertRowid);
+  mirrorCredentials(a.id);
+  return id;
 }
 
 /** Nach dem Entzug der Admin-Rolle: Zugangsdaten beim Mitglied hinterlegen. */
 export function demoteToMember(personId: number): void {
   const a = accountOfPerson(personId);
-  if (!a) return;
+  if (!a || currentTeamId() !== DEFAULT_TEAM_ID) return;
   db.prepare('UPDATE persons SET username = COALESCE(username, ?), password_hash = ? WHERE id = ?').run(a.username, a.password_hash, personId);
 }
 

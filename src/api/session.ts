@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
-import { db } from '../db/index.ts';
-import { currentTeamId, DEFAULT_TEAM_ID } from '../db/teams.ts';
-import { accountOfPerson, getAccount, isSessionRevoked, personOfAccount, revokeSession, type Account } from '../services/accountService.ts';
+import { db, getTeamDb } from '../db/index.ts';
+import { contextTeamId, DEFAULT_TEAM_ID, outsideTeam, runInTeam } from '../db/teams.ts';
+import { accountOfPerson, getAccount, isSessionRevoked, isTeamAdmin, membershipsOf, personOfAccount, revokeSession, type Account } from '../services/accountService.ts';
 
 /**
  * Sitzungen. Ein Token nennt nur das Konto; Mitgliedschaft und Admin-Rolle
@@ -45,11 +45,10 @@ function accountOf(claims: any): Account | undefined {
   if (claims.temp) return undefined;
   if (claims.type === 'account') return getAccount(Number(claims.aid));
   // Alte Tokens kennen nur den ursprünglichen Verein.
-  if (currentTeamId() !== DEFAULT_TEAM_ID) return undefined;
-  if (claims.type === 'person') return accountOfPerson(Number(claims.id));
+  if (claims.type === 'person') return accountOfPerson(Number(claims.id), DEFAULT_TEAM_ID);
   if (claims.type === undefined && typeof claims.username === 'string') {
-    const admin = db.prepare('SELECT person_id FROM admin_users WHERE id = ? AND username = ?').get(Number(claims.id), claims.username) as { person_id: number | null } | undefined;
-    return admin?.person_id ? accountOfPerson(admin.person_id) : undefined;
+    const admin = getTeamDb(DEFAULT_TEAM_ID).prepare('SELECT person_id FROM admin_users WHERE id = ? AND username = ?').get(Number(claims.id), claims.username) as { person_id: number | null } | undefined;
+    return admin?.person_id ? accountOfPerson(admin.person_id, DEFAULT_TEAM_ID) : undefined;
   }
   return undefined;
 }
@@ -68,6 +67,32 @@ function accountSessionFrom(token: string): AccountSession | null {
   return { account, token, stale: claims.type !== 'account' || Date.now() / 1000 > claims.iat + DAY };
 }
 
+const accountSession = (req: any): AccountSession | null => {
+  for (const token of new Set(tokensOf(req))) {
+    const session = accountSessionFrom(token);
+    if (session) return session;
+  }
+  return null;
+};
+
+/**
+ * Express, vor allem anderen: legt das Team der Anfrage fest. Der Browser nennt
+ * es im Kopf `X-Team` (Bilder: `?team=`); es gilt nur, wenn das Konto dort
+ * Mitglied ist. Ohne Angabe zählt das erste Team des Kontos. Gehört die Anfrage
+ * zu keinem Team, gibt es keinen Team-Kontext und damit keine Teamdaten.
+ */
+export function teamContext(req: any, _res: any, next: () => void): void {
+  const asked = req.headers['x-team'] ?? req.query?.team;
+  const account = accountSession(req)?.account;
+  const teams = account ? membershipsOf(account.id) : [];
+  const match = typeof asked === 'string' ? teams.find((m) => m.teamId === asked) : teams[0];
+  // Beim Start fragt die App, in welchem Team sie ist: Nach einem Austritt nennt sie noch das alte.
+  const team = match ?? (req.path === '/auth/check' ? teams[0] : undefined);
+  req.foreignTeam = !!account && !team && typeof asked === 'string';
+  if (team) runInTeam(team.teamId, next);
+  else outsideTeam(next);
+}
+
 function sessionFrom(token: string): Session | null {
   const base = accountSessionFrom(token);
   if (!base) return null;
@@ -83,6 +108,7 @@ function sessionFrom(token: string): Session | null {
  * abgelaufene Kopie im Browser-Speicher darf das Cookie nicht aushebeln.
  */
 export function resolveSession(req: any): Session | null {
+  if (!contextTeamId()) return null;
   for (const token of new Set(tokensOf(req))) {
     const session = sessionFrom(token);
     if (session) return session;
@@ -92,13 +118,13 @@ export function resolveSession(req: any): Session | null {
 
 /** Neue Sitzung: Mitglieder 30 Tage, Admins 7 Tage – jeweils ab der letzten Nutzung. */
 export function issueSession(res: any, accountId: number): { token: string; role: 'admin' | 'member'; hasTeam: boolean } {
-  const personId = personOfAccount(accountId);
-  const isAdmin = !!personId && !!db.prepare('SELECT 1 FROM admin_users WHERE person_id = ?').get(personId);
+  const teams = membershipsOf(accountId);
+  const isAdmin = teams.some(isTeamAdmin);
   const seconds = (isAdmin ? 7 : 30) * DAY;
   const token = jwt.sign({ type: 'account', aid: accountId }, JWT_SECRET, { expiresIn: seconds, jwtid: crypto.randomUUID() });
   for (const name of LEGACY_COOKIES) res.clearCookie(name, cookieOptions);
   res.cookie(SESSION_COOKIE, token, { ...cookieOptions, maxAge: seconds * 1000, priority: 'high' });
-  return { token, role: isAdmin ? 'admin' : 'member', hasTeam: !!personId };
+  return { token, role: isAdmin ? 'admin' : 'member', hasTeam: teams.length > 0 };
 }
 
 export function clearSessionCookies(res: any): void {
@@ -117,14 +143,22 @@ export function revokeRequestTokens(req: any): void {
   }
 }
 
+/** Darf Beiträge und Strafen verwalten: Admins und Rollen mit diesem Recht (z. B. Schatzmeister). */
+const mayFinance = (personId: number, isAdmin: boolean): boolean => isAdmin || !!db.prepare(`
+  SELECT 1 FROM person_roles pr JOIN team_roles r ON r.id = pr.role_id WHERE pr.person_id = ? AND r.can_finance = 1
+`).get(personId);
+
 /** Verlangt ein angemeldetes Mitglied des aktuellen Teams. */
 export const requireAuth = (req: any, res: any, next: any) => {
   const session = resolveSession(req);
+  // 404 statt 401: Die Anmeldung gilt, und wartende Offline-Einträge für dieses Team verfallen.
+  if (!session && req.foreignTeam) return res.status(404).json({ error: 'Du bist nicht in diesem Team.' });
   if (!session) return res.status(401).json({ error: 'Unauthorized' });
   const { account, person, admin } = session;
   req.account = { id: account.id, username: account.username };
   req.person = { id: person.id, name: person.name, type: 'person' };
   req.role = admin ? 'admin' : 'member';
+  req.canFinance = mayFinance(person.id, !!admin);
   // Handler lesen auch bei Mitgliedern req.admin (Audit-Log, Autorname).
   req.admin = admin ?? { id: person.id, username: person.name };
   renewIfStale(res, session);
@@ -143,8 +177,7 @@ function renewIfStale(res: any, session: AccountSession): void {
  * für alles, was Daten eines Teams liest, gilt requireAuth.
  */
 export const requireAccount = (req: any, res: any, next: any) => {
-  let session: AccountSession | null = resolveSession(req);
-  for (const token of session ? [] : new Set(tokensOf(req))) session ??= accountSessionFrom(token);
+  const session = accountSession(req);
   if (!session) return res.status(401).json({ error: 'Unauthorized' });
   req.account = { id: session.account.id, username: session.account.username };
   renewIfStale(res, session);
@@ -153,6 +186,12 @@ export const requireAccount = (req: any, res: any, next: any) => {
 
 /** Früher ein eigener Weg für Mitglieder; seit den gemeinsamen Konten dasselbe. */
 export const requirePersonAuth = requireAuth;
+
+/** Nur wer Beiträge und Strafen verwalten darf. Immer NACH requireAuth verwenden. */
+export const requireFinance = (req: any, res: any, next: any) => {
+  if (!req.canFinance) return res.status(403).json({ error: 'Dafür brauchst du die passende Rolle, z. B. Schatzmeister.' });
+  next();
+};
 
 /** Nur Admins. Immer NACH requireAuth verwenden. */
 export const requireFullAdmin = (req: any, res: any, next: any) => {

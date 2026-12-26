@@ -1,16 +1,18 @@
 import { Router } from 'express';
-import { db, encrypt, decrypt } from '../../db/index.ts';
-import { currentTeamId, teamFilesDir } from '../../db/teams.ts';
+import { db, encrypt, decrypt, findTeamWith } from '../../db/index.ts';
+import { contextTeamId, currentTeamId, DEFAULT_TEAM_ID, runInTeam, teamFilesDir } from '../../db/teams.ts';
 import bcrypt from '../bcryptCompat.ts';
 import QRCode from 'qrcode';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { z } from 'zod';
-import { JWT_SECRET, logAudit, requireAuth, requirePersonAuth, awardXP, calculateAchievementsForPerson, calculateAchievementProgress, awardXPOnce, HAS_APP_ACCOUNT_SQL, levelsEnabled, revokeRequestTokens, clearSessionCookies, issueSession, resolveSession, encrypt as helperEncrypt, decrypt as helperDecrypt, apiRouter, loginLimiter, registrationLimiter, geocodeLocation } from '../helpers.ts';
+import { JWT_SECRET, logAudit, requireAuth, requirePersonAuth, awardXP, calculateAchievementsForPerson, calculateAchievementProgress, awardXPOnce, HAS_APP_ACCOUNT_SQL, levelsEnabled, revokeRequestTokens, clearSessionCookies, issueSession, resolveSession, encrypt as helperEncrypt, decrypt as helperDecrypt, apiRouter, loginLimiter, registrationLimiter, geocodeLocation, withTeam } from '../helpers.ts';
+import { checkinTokenValid, signCheckin } from '../checkinToken.ts';
+import { deleteAccount } from '../../services/teamService.ts';
 import { adminRouter } from './admin.ts';
 import { handleLogin, handleLogout, updateAccount } from './auth.ts';
-import { accountOfPerson, changeLoginName, followDisplayName, isMemberNameFree, LoginNameTakenError, passwordMatches, removeMembership } from '../../services/accountService.ts';
+import { accountOfPerson, changeLoginName, followDisplayName, isMemberNameFree, LoginNameTakenError, passwordMatches } from '../../services/accountService.ts';
 import { normalizeLoginIdentifier } from '../../lib/authIdentifiers.ts';
 import { LOGIN_REWARD_COINS, LOGIN_REWARD_XP, CHECKIN_REWARD_COINS, CHECKIN_REWARD_XP } from '../../lib/coinRewards.ts';
 import { sendNotificationToAll, sendNotificationToPerson, pushToLinkedAdmins } from './push.ts';
@@ -18,15 +20,22 @@ import { readEventTypes } from '../../services/eventTypeService.ts';
 import { eventTypeKeySchema, shopItemIdSchema, sanitizeText, strongPassword, registerWithCodeSchema, respondSchema, datePollVoteSchema, messageSchema, boardPostSchema, BOARD_CATEGORIES } from '../schemas.ts';
 import { detectImageMagic, readBodyAsBuffer } from '../uploads.ts';
 import { register } from './join.ts';
-import { deletePersonAccount, AccountDeletionError } from '../../services/accountDeletion.ts';
+import { AccountDeletionError } from '../../services/accountDeletion.ts';
 import { listPenaltyCatalog } from '../../services/penaltyCatalogService.ts';
 import { listOwnPenalties } from '../../services/penaltyService.ts';
+import { listOwnDues } from '../../services/duesService.ts';
 import { getShopEffectValue, type ShopItem, type ShopItemType } from '../../lib/shopCatalog.ts';
 import { buildCalendarIcs } from '../../lib/ical.ts';
 import { expandRecurringDates, isRecurrencePattern } from '../../lib/recurrence.ts';
 import { isEventCreator, viewerForPerson, visibilityParams, visibleEventPredicate, eventVisibleTo } from '../eventVisibility.ts';
 
 export const publicRouter = Router();
+
+/** Rollen eines Mitglieds (Trainer, Schatzmeister …) für Anzeige und Auswahl. */
+function rolesOf(personId: number): string[] {
+  return db.prepare('SELECT r.name FROM person_roles pr JOIN team_roles r ON r.id = pr.role_id WHERE pr.person_id = ? ORDER BY r.name')
+    .pluck().all(personId) as string[];
+}
 
 /**
  * Coin-Gutschrift/-Abzug im Verlauf festhalten (coin_transactions).
@@ -58,6 +67,7 @@ publicRouter.get('/members', requirePersonAuth, (req: any, res) => {
     `).all() as any[];
 
     const showLevels = levelsEnabled();
+    const roles = db.prepare('SELECT r.name FROM person_roles pr JOIN team_roles r ON r.id = pr.role_id WHERE pr.person_id = ? ORDER BY r.name').pluck();
     const sanitized = members.map(m => {
       const xp = m.xp || 0;
       return {
@@ -69,6 +79,7 @@ publicRouter.get('/members', requirePersonAuth, (req: any, res) => {
         skill_level: m.skill_level,
         bio: m.bio,
         interests: m.interests,
+        roles: roles.all(m.id),
         ...(showLevels && { xp, level: Math.floor(xp / 100) + 1 })
       };
     });
@@ -102,7 +113,7 @@ publicRouter.get('/events/:id', requirePersonAuth, (req: any, res) => {
     const personId = req.person.id;
 
     const inviteeQuery = `
-      SELECT i.*, p.password_hash as has_profile, p.username as suggested_username,
+      SELECT i.*, p.has_account as has_profile, p.username as suggested_username,
         (SELECT 1 FROM admin_users a WHERE a.person_id = i.person_id) as is_admin_account
       FROM invitees i 
       JOIN persons p ON i.person_id = p.id
@@ -333,6 +344,7 @@ publicRouter.get('/profile/:id', requirePersonAuth, (req: any, res) => {
     achievementProgress,
     attended_count: attendedCount,
     attended_by_type: attendedByType,
+    roles: rolesOf(targetId),
   });
 });
 
@@ -348,14 +360,14 @@ publicRouter.delete('/profile', requirePersonAuth, async (req: any, res) => {
     if (confirm.trim().toUpperCase() !== 'LÖSCHEN') {
       return res.status(400).json({ error: 'Bitte zur Bestätigung LÖSCHEN eintippen.' });
     }
-    const account = accountOfPerson(req.person.id);
-    if (account?.password_hash && !(password && await passwordMatches(account, password))) {
+    // Aus der Datenbank: req.account trägt keinen Passwort-Hash.
+    const account = accountOfPerson(req.person.id)!;
+    if (account.password_hash && !(password && await passwordMatches(account, password))) {
       return res.status(401).json({ error: 'Passwort ist falsch.' });
     }
     const personId = req.person.id as number;
-    const result = deletePersonAccount(db, personId);
+    const result = deleteAccount(account.id);
     logAudit('person', personId, 'ACCOUNT_DELETED', { cancelled_orders: result.cancelledOrders, admin_removed: result.removedAdminAccount }, req.ip);
-    removeMembership(personId);
     revokeRequestTokens(req);
     clearSessionCookies(res);
     res.json({ success: true, ...result });
@@ -414,6 +426,7 @@ publicRouter.get('/profile', requirePersonAuth, (req: any, res) => {
     achievements,
     achievementProgress,
     dailyCoinsAwarded,
+    roles: rolesOf(req.person.id),
     // Für „Konto löschen“: muss zur Bestätigung ein Passwort eingegeben werden?
     has_password: !!accountOfPerson(req.person.id)?.password_hash,
   });
@@ -422,6 +435,10 @@ publicRouter.get('/profile', requirePersonAuth, (req: any, res) => {
 // GET /api/public/penalty-catalog — Strafenkatalog (nur aktive Einträge, lesend für alle Mitglieder)
 publicRouter.get('/penalty-catalog', requirePersonAuth, (_req, res) => {
   res.json(listPenaltyCatalog(db, { includeInactive: false }));
+});
+
+publicRouter.get('/my-dues', requirePersonAuth, (req: any, res) => {
+  res.json(listOwnDues(db, req.person.id));
 });
 
 // GET /api/public/my-penalties — eigene Strafen (offen + erledigt, keine aufgehobenen)
@@ -534,7 +551,7 @@ publicRouter.get('/search', requirePersonAuth, (req: any, res) => {
   const persons = db.prepare(`
     SELECT id, name, username, avatar_url
     FROM persons
-    WHERE (password_hash IS NOT NULL OR google_id IS NOT NULL) AND (name LIKE ? ESCAPE '\\' OR username LIKE ? ESCAPE '\\')
+    WHERE has_account = 1 AND (name LIKE ? ESCAPE '\\' OR username LIKE ? ESCAPE '\\')
     ORDER BY name ASC
     LIMIT 8
   `).all(like, like) as any[];
@@ -1215,7 +1232,7 @@ apiRouter.post('/board/posts', requireAuth, (req: any, res) => {
     const notifMessage = `${authorName} hat ${type === 'poll' ? 'eine Umfrage' : 'einen Beitrag'} auf der Pinnwand gepostet.`;
     // Ein INSERT … SELECT statt N Einzel-INSERTs (jeder Einzel-INSERT ein eigener WAL-Commit)
     db.prepare(
-      "INSERT INTO notifications (user_type, user_id, title, message, link) SELECT 'person', id, ?, ?, '/pinnwand' FROM persons WHERE (password_hash IS NOT NULL OR google_id IS NOT NULL)"
+      "INSERT INTO notifications (user_type, user_id, title, message, link) SELECT 'person', id, ?, ?, '/pinnwand' FROM persons WHERE has_account = 1"
     ).run(notifTitle, notifMessage);
     db.prepare(
       "INSERT INTO notifications (user_type, user_id, title, message, link) SELECT 'admin', id, ?, ?, '/pinnwand' FROM admin_users"
@@ -1505,7 +1522,7 @@ adminRouter.post('/date-polls', (req: any, res) => {
 
     // Notify all members with profiles (INSERT … SELECT statt N Einzel-INSERTs)
     db.prepare(
-      "INSERT INTO notifications (user_type, user_id, title, message, link) SELECT 'person', id, 'Neue Terminabstimmung', ?, '/' FROM persons WHERE (password_hash IS NOT NULL OR google_id IS NOT NULL)"
+      "INSERT INTO notifications (user_type, user_id, title, message, link) SELECT 'person', id, 'Neue Terminabstimmung', ?, '/' FROM persons WHERE has_account = 1"
     ).run(`Neue Abstimmung: "${title}". Bitte stimme ab!`);
 
     logAudit('admin', req.admin.id, 'DATE_POLL_CREATED', { title, poll_id: pollId }, req.ip);
@@ -1554,13 +1571,13 @@ adminRouter.post('/date-polls/:pollId/finalize', async (req: any, res) => {
 
     db.transaction(() => {
       for (const voter of voters) {
-        const person = db.prepare('SELECT name, password_hash FROM persons WHERE id = ?').get(voter.person_id) as any;
+        const person = db.prepare('SELECT name, has_account FROM persons WHERE id = ?').get(voter.person_id) as any;
         if (person) {
           const token = crypto.randomBytes(32).toString('hex');
           const initialStatus = voter.vote_status;
           insertInvite.run(eventId, voter.person_id, person.name, token, initialStatus);
 
-          if (person.password_hash) {
+          if (person.has_account) {
             insertNotif.run(
               voter.person_id,
               'Aktion festgelegt!',
@@ -1591,13 +1608,9 @@ adminRouter.get('/events/:eventId/checkin-qr', (req: any, res) => {
   const event = db.prepare('SELECT id, title FROM events WHERE id = ?').get(eventId) as any;
   if (!event) return res.status(404).json({ error: 'Event nicht gefunden' });
 
-  // Generate signed token
-  const timestamp = Date.now();
-  const dataToSign = `${eventId}:${timestamp}`;
-  const hmac = crypto.createHmac('sha256', JWT_SECRET).update(dataToSign).digest('hex');
-  const token = Buffer.from(JSON.stringify({ eventId: Number(eventId), timestamp, hmac })).toString('base64url');
+  const token = signCheckin(Number(eventId), currentTeamId());
 
-  res.json({ token, eventTitle: event.title });
+  res.json({ token, team: currentTeamId(), eventTitle: event.title });
 });
 
 // --- QR CHECK-IN SVG endpoint (public, serverseitig generiert) ---
@@ -1608,6 +1621,7 @@ publicRouter.get('/checkin-qr', async (req: any, res) => {
   try {
     const eventId = Number(req.query.eventId);
     const token = String(req.query.token || '');
+    const team = String(req.query.team || DEFAULT_TEAM_ID);
     const format = (req.query.format || 'png').toString().toLowerCase();
 
     if (!eventId || !token) {
@@ -1616,8 +1630,7 @@ publicRouter.get('/checkin-qr', async (req: any, res) => {
 
     // Verify token (HMAC muss gültig sein, sonst leeren QR liefern)
     try {
-      const decoded = JSON.parse(Buffer.from(token, 'base64url').toString('utf8'));
-      const { eventId: tokenEventId, timestamp, hmac } = decoded;
+      const { eventId: tokenEventId, timestamp } = JSON.parse(Buffer.from(token, 'base64url').toString('utf8'));
       if (Number(tokenEventId) !== eventId) {
         return res.status(400).type('text/plain').send('Token stimmt nicht mit Event überein');
       }
@@ -1625,9 +1638,7 @@ publicRouter.get('/checkin-qr', async (req: any, res) => {
       if (Date.now() - Number(timestamp) > 24 * 60 * 60 * 1000) {
         return res.status(400).type('text/plain').send('Token abgelaufen – bitte neuen Code generieren');
       }
-      const expectedHmac = crypto.createHmac('sha256', JWT_SECRET)
-        .update(`${tokenEventId}:${timestamp}`).digest('hex');
-      if (expectedHmac !== hmac) {
+      if (!checkinTokenValid(token, team)) {
         return res.status(400).type('text/plain').send('Token ungültig');
       }
     } catch {
@@ -1637,7 +1648,7 @@ publicRouter.get('/checkin-qr', async (req: any, res) => {
     // Origin IMMER aus Request-Header ableiten – nie aus Query-Param
     // (verhindert SSRF/Phishing-QR über ?origin=https://evil.com)
     const origin = `${req.protocol}://${req.get('host')}`;
-    const checkinUrl = `${origin.replace(/\/$/, '')}/checkin/${eventId}?token=${encodeURIComponent(token)}`;
+    const checkinUrl = `${origin.replace(/\/$/, '')}/checkin/${eventId}?token=${encodeURIComponent(token)}${team === DEFAULT_TEAM_ID ? '' : `&team=${encodeURIComponent(team)}`}`;
 
     if (format === 'svg') {
       const svg = await QRCode.toString(checkinUrl, {
@@ -1774,6 +1785,12 @@ adminRouter.get('/events/:eventId/checked-in-list', (req, res) => {
 // 2) HMAC-QR-Token (vom Admin generiert): trägt keine Person → Person kommt
 //    aus der Session (Selbst-Checkin, Mitglied scannt eigenen QR).
 publicRouter.post('/events/:eventId/checkin', (req: any, res) => {
+  // Ohne Team kein Check-in: nicht angemeldet, oder der Code hängt bei einem anderen Team.
+  if (!contextTeamId()) {
+    return req.foreignTeam
+      ? res.status(404).json({ error: 'Du bist nicht in diesem Team.' })
+      : res.status(401).json({ error: 'Bitte melde dich an, um dich per QR-Code einzuchecken.' });
+  }
   try {
     const { token } = z.object({ token: z.string().min(1) }).parse(req.body);
     const eventId = Number(req.params.eventId);
@@ -1796,7 +1813,7 @@ publicRouter.post('/events/:eventId/checkin', (req: any, res) => {
         return res.status(400).json({ error: 'Ungültiger QR-Code (Formatfehler).' });
       }
 
-      const { eventId: tokenEventId, timestamp, hmac } = tokenPayload;
+      const { eventId: tokenEventId, timestamp } = tokenPayload;
 
       if (tokenEventId !== eventId) {
         return res.status(400).json({ error: 'QR-Code gehört zu einer anderen Aktion.' });
@@ -1807,9 +1824,7 @@ publicRouter.post('/events/:eventId/checkin', (req: any, res) => {
         return res.status(400).json({ error: 'QR-Code abgelaufen. Bitte lass den Admin den Code erneuern.' });
       }
 
-      const dataToSign = `${tokenEventId}:${timestamp}`;
-      const expectedHmac = crypto.createHmac('sha256', JWT_SECRET).update(dataToSign).digest('hex');
-      if (hmac !== expectedHmac) {
+      if (!checkinTokenValid(token, currentTeamId())) {
         return res.status(400).json({ error: 'QR-Code Signatur ungültig.' });
       }
 
@@ -2130,7 +2145,12 @@ publicRouter.delete('/events/:id/carpools/:carpoolId', requirePersonAuth, (req: 
 // VEVENT-Aufbau inkl. VALARM-Erinnerungen (C2) steckt in src/lib/ical.ts.
 // Unterstützt jetzt automatische Serien-Expansion mit Ausnahmen-Filterung
 // und wahlweise ?all=1 (alle Events) oder Standard (Zusagen & Vielleicht).
-publicRouter.get('/calendar/sync/:syncToken', (req, res) => {
+publicRouter.get('/calendar/sync/:syncToken', (req, res, next) => {
+  // Kalender-Apps melden sich nicht an: Das Team ergibt sich aus dem Schlüssel.
+  const team = findTeamWith('SELECT 1 FROM persons WHERE sync_token = ?', req.params.syncToken.replace(/\.ics$/, ''));
+  if (!team) return res.status(404).send('Ungültiger Synchronisations-Token.');
+  runInTeam(team, next);
+}, (req, res) => {
   try {
     let token = req.params.syncToken;
     if (token.endsWith('.ics')) {
@@ -2405,7 +2425,7 @@ publicRouter.get('/events/:id/photos', requirePersonAuth, (req: any, res) => {
     const isAdmin = req.role === 'admin';
     const result = photos.map(p => ({
       id: p.id,
-      url: `/api/public/photos/${p.filename}`,
+      url: withTeam(`/api/public/photos/${p.filename}`),
       created_at: p.created_at,
       creator_name: p.creator_name,
       is_own: p.person_id === personId || isAdmin

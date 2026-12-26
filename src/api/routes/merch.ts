@@ -4,7 +4,7 @@ import { z } from 'zod';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
-import { db, requireAuth, requireFullAdmin, requirePersonAuth, logAudit } from '../helpers.ts';
+import { db, requireAuth, requireFullAdmin, requirePersonAuth, logAudit, withTeam } from '../helpers.ts';
 import { sanitizeText } from '../schemas.ts';
 import { sendNotificationToPerson } from './push.ts';
 import { eventVisibleTo, viewerForAdmin, viewerForPerson, type EventViewer } from '../eventVisibility.ts';
@@ -36,7 +36,7 @@ type ProductRow = {
 };
 
 export const MAX_PRODUCT_IMAGES = 4;
-const imageUrl = (file: string) => `/api/public/merch/images/${file}`;
+const imageUrl = (file: string) => withTeam(`/api/public/merch/images/${file}`);
 
 function productImages(productId: number) {
   return (db.prepare('SELECT id, file, fit, pos_x, pos_y, zoom FROM merch_product_images WHERE product_id = ? ORDER BY sort_order ASC, id ASC').all(productId) as { id: number; file: string; fit: string; pos_x: number; pos_y: number; zoom: number }[])

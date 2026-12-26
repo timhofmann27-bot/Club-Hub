@@ -43,7 +43,9 @@ test('Gesperrte Pfade für Mitglieder inkl. Unterpfade', () => {
   assert.equal(isAdminOnlyPath('/admin/shop'), true);
   assert.equal(isAdminOnlyPath('/persons'), false);
   assert.equal(isAdminOnlyPath('/profil'), false);
+  assert.equal(isAdminOnlyPath('/satzung'), false, 'Satzung ist für alle lesbar');
   assert.equal(isAdminOnlyPath('/administrator'), false, 'nur echte Unterpfade');
+  assert.ok(navItemsFor(false).some((i) => i.path === '/satzung'));
 });
 
 test('Tastenkürzel: eindeutig, Admin-Ziele nur für Admins', () => {
@@ -62,6 +64,7 @@ test('Aktiv-Markierung und Breadcrumb', () => {
   assert.equal(isNavActive('/shop', '/shopping'), false);
 
   assert.deepEqual(breadcrumbFor('/'), [{ label: 'Termine', path: '/' }]);
+  assert.deepEqual(breadcrumbFor('/satzung').map((b) => b.label), ['Termine', 'Satzung']);
   assert.deepEqual(breadcrumbFor('/strafenkatalog').map((b) => b.label), ['Termine']);
   assert.deepEqual(breadcrumbFor('/profil/7').map((b) => b.label), ['Termine', 'Mitglieder', 'Profil']);
   assert.deepEqual(breadcrumbFor('/events/3').map((b) => b.label), ['Termine', 'Termin']);

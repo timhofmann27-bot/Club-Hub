@@ -10,6 +10,8 @@
  * synchronisiert wird immer der aktuelle Stand.
  */
 
+import { readTeam } from './teamSelection';
+
 const QUEUE_KEY = 'club-hub-rsvp-queue-v1';
 
 export interface PendingRsvp {
@@ -19,7 +21,11 @@ export interface PendingRsvp {
   guests_count?: number;
   queuedAt: string;
   eventTitle?: string;
+  /** Team, in dem die Rückmeldung abgegeben wurde (alte Einträge = Team 1). */
+  team?: string;
 }
+
+const teamOf = (entry: { team?: string }): string => entry.team || '1';
 
 export function getPendingRsvps(): PendingRsvp[] {
   try {
@@ -35,17 +41,18 @@ export function getPendingRsvps(): PendingRsvp[] {
 /** Reiht eine Rückmeldung ein — ältere Einträge für denselben Token werden ersetzt. */
 export function enqueueRsvp(entry: PendingRsvp): void {
   try {
-    const queue = getPendingRsvps().filter((q) => q.token !== entry.token);
-    queue.push(entry);
+    const withTeam: PendingRsvp = { ...entry, team: entry.team || readTeam() || '1' };
+    const queue = getPendingRsvps().filter((q) => !(q.token === withTeam.token && teamOf(q) === teamOf(withTeam)));
+    queue.push(withTeam);
     localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
   } catch {
     // Speicher voll oder nicht verfügbar — Queue ist best-effort.
   }
 }
 
-export function removeRsvp(token: string): void {
+export function removeRsvp(token: string, team?: string): void {
   try {
-    const queue = getPendingRsvps().filter((q) => q.token !== token);
+    const queue = getPendingRsvps().filter((q) => !(q.token === token && (team === undefined || teamOf(q) === teamOf({ team }))));
     localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
   } catch {}
 }
@@ -62,6 +69,7 @@ export async function respondRsvp(
   payload: { status: string; comment?: string | null; guests_count?: number },
   opts?: { eventTitle?: string }
 ): Promise<{ ok: true } | { ok: false; queued: true } | { ok: false; error: string }> {
+  const team = readTeam() || '1';
   const queue = (result: 'ok' | 'queued' | 'error', error?: string) => {
     if (result === 'queued') {
       enqueueRsvp({
@@ -71,6 +79,7 @@ export async function respondRsvp(
         guests_count: payload.guests_count ?? 0,
         queuedAt: new Date().toISOString(),
         eventTitle: opts?.eventTitle,
+        team,
       });
       return { ok: false as const, queued: true as const };
     }
@@ -85,7 +94,7 @@ export async function respondRsvp(
   try {
     const res = await fetch(`/api/public/invite/${token}/respond`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Team': team },
       body: JSON.stringify(payload),
     });
     if (!res.ok) {
@@ -116,7 +125,7 @@ export async function flushPendingRsvps(): Promise<number> {
     try {
       const res = await fetch(`/api/public/invite/${entry.token}/respond`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Team': teamOf(entry) },
         body: JSON.stringify({
           status: entry.status,
           comment: entry.comment ?? null,
@@ -124,12 +133,12 @@ export async function flushPendingRsvps(): Promise<number> {
         }),
       });
       if (res.ok) {
-        removeRsvp(entry.token);
+        removeRsvp(entry.token, teamOf(entry));
         synced += 1;
       } else if (res.status === 400 || res.status === 404) {
         // Frist abgelaufen / Token ungültig / Absage ohne Grund — wird nie
         // erfolgreich → raus. Abgelehnte Absagen nicht still verschlucken.
-        removeRsvp(entry.token);
+        removeRsvp(entry.token, teamOf(entry));
         if (entry.status === 'no' && typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('jt-offline-rsvp-rejected', {
             detail: { token: entry.token, eventTitle: entry.eventTitle },

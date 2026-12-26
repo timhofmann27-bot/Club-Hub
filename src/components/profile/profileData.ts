@@ -40,6 +40,8 @@ export interface Profile {
   attended_by_type?: Record<string, number>;
   bio?: string;
   interests?: string;
+  /** Rollen im Team (Trainer, Schatzmeister …) */
+  roles?: string[];
 }
 
 export const ALL_ACHIEVEMENTS = [

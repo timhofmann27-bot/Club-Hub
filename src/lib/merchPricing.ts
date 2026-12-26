@@ -69,13 +69,14 @@ export const DEFAULT_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'];
 
 /**
  * Euro-Eingabe vom Handy in Cent: „12,50“, „12.5“, „12 €“, „0“ → Cent;
- * leer, negativ, Text oder > 1.000 € → null.
+ * leer, negativ, Text oder über der Grenze → null.
+ * Standardgrenze 1.000 € (Shop/Strafen), Beiträge erlauben bis 10.000 €.
  */
-export function parseEuroInput(value: string): number | null {
+export function parseEuroInput(value: string, maxCents = 100_000): number | null {
   const cleaned = value.replace(/\s|€/g, '').replace(',', '.');
   if (!/^\d+(\.\d{0,2})?$/.test(cleaned)) return null;
   const cents = Math.round(Number(cleaned) * 100);
-  return Number.isFinite(cents) && cents >= 0 && cents <= 100_000 ? cents : null;
+  return Number.isFinite(cents) && cents >= 0 && cents <= maxCents ? cents : null;
 }
 
 /** Cent → Eingabetext fürs Zahlenfeld („12,50“). */

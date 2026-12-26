@@ -1,7 +1,9 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import webpush from 'web-push';
-import { db } from '../../db/index.ts';
+import { db, getTeamDb, teamName } from '../../db/index.ts';
+import { currentTeamId, listTeamIds } from '../../db/teams.ts';
+import { accountOfPerson, membershipsOf } from '../../services/accountService.ts';
 import { requirePersonAuth } from '../helpers.ts';
 import { isGonePushSubscription, pushErrorReason } from '../pushDelivery.ts';
 
@@ -47,20 +49,25 @@ pushRouter.post('/subscribe', requirePersonAuth, (req: any, res) => {
     });
     
     const sub = subscriptionSchema.parse(req.body);
-    // requirePersonAuth setzt req.person (nicht req.personId) — ohne diesen
-    // Fix schlägt jede Subscription mit „NOT NULL constraint failed" fehl.
-    const personId = req.person?.id;
-
-    const stmt = db.prepare(`
-      INSERT INTO push_subscriptions (person_id, endpoint, p256dh, auth)
-      VALUES (?, ?, ?, ?)
-      ON CONFLICT(endpoint) DO UPDATE SET
-        person_id = excluded.person_id,
-        p256dh = excluded.p256dh,
-        auth = excluded.auth
-    `);
-    
-    stmt.run(personId, sub.endpoint, sub.keys.p256dh, sub.keys.auth);
+    // Ein Gerät gehört zu einem Konto und bekommt Push aus allen seinen Teams –
+    // und aus keinem, in dem nur der vorige Nutzer dieses Geräts war.
+    const own = new Map(membershipsOf(req.account.id).map((m) => [m.teamId, m.personId]));
+    for (const teamId of listTeamIds()) {
+      const team = getTeamDb(teamId);
+      const personId = own.get(teamId);
+      if (!personId) {
+        team.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').run(sub.endpoint);
+        continue;
+      }
+      team.prepare(`
+        INSERT INTO push_subscriptions (person_id, endpoint, p256dh, auth)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(endpoint) DO UPDATE SET
+          person_id = excluded.person_id,
+          p256dh = excluded.p256dh,
+          auth = excluded.auth
+      `).run(personId, sub.endpoint, sub.keys.p256dh, sub.keys.auth);
+    }
     res.status(201).json({ success: true });
   } catch (err: any) {
     res.status(400).json({ error: err.message || 'Ungültige Subscription-Daten' });
@@ -128,6 +135,20 @@ function isNotificationAllowed(personId: number, payload: PushPayload): boolean 
   return true;
 }
 
+/**
+ * Nachricht fürs Gerät: nennt das Team, damit ein Klick das richtige öffnet.
+ * Wer in mehreren Teams ist, sieht den Teamnamen auch im Titel.
+ */
+function addressed(personId: number, payload: PushPayload): string {
+  const team = currentTeamId();
+  const account = accountOfPerson(personId);
+  if (!account || membershipsOf(account.id).length < 2) return JSON.stringify({ ...payload, team });
+  const url = new URL(payload.url ?? '/', 'http://app');
+  url.searchParams.set('team', team);
+  const name = teamName(team);
+  return JSON.stringify({ ...payload, team, title: name ? `${name}: ${payload.title}` : payload.title, url: `${url.pathname}${url.search}${url.hash}` });
+}
+
 // Helper function to send notifications
 export const sendNotificationToPerson = async (personId: number, payload: PushPayload) => {
   // DND + Präferenzen zentral prüfen — das ist der eine Choke-Point, den
@@ -150,7 +171,7 @@ export const sendNotificationToPerson = async (personId: number, payload: PushPa
       }
     };
     try {
-      await webpush.sendNotification(pushSubscription, JSON.stringify(payload));
+      await webpush.sendNotification(pushSubscription, addressed(personId, payload));
       sent += 1;
     } catch (error: any) {
       if (isGonePushSubscription(error)) {
@@ -191,7 +212,7 @@ export const sendNotificationToAll = async (payload: PushPayload) => {
       }
     };
     try {
-      await webpush.sendNotification(pushSubscription, JSON.stringify(payload));
+      await webpush.sendNotification(pushSubscription, addressed(sub.person_id, payload));
     } catch (error: any) {
       if (isGonePushSubscription(error)) {
         db.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').run(sub.endpoint);

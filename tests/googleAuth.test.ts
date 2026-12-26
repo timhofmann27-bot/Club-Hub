@@ -50,7 +50,8 @@ test('Google-Anmeldung über HTTP', async (t) => {
     GOOGLE_CLIENT_ID: CLIENT_ID, GOOGLE_CLIENT_SECRET: 'test-secret',
   });
   const { getTeamDb } = await import('../src/db/index.ts');
-  const { DEFAULT_TEAM_ID, teamContext } = await import('../src/db/teams.ts');
+  const { DEFAULT_TEAM_ID } = await import('../src/db/teams.ts');
+  const { teamContext } = await import('../src/api/session.ts');
   const db = getTeamDb(DEFAULT_TEAM_ID);
   const { importTeamAccounts } = await import('../src/db/accounts.ts');
   const { getAccountsDb } = await import('../src/db/accounts.ts');
@@ -60,8 +61,7 @@ test('Google-Anmeldung über HTTP', async (t) => {
   const { default: express } = await import('express');
   const { default: cookieParser } = await import('cookie-parser');
   const app = express();
-  app.use(teamContext);
-  app.use(express.json(), cookieParser());
+  app.use(express.json(), cookieParser(), teamContext);
   app.use('/api/public/auth/google', googleAuthRouter);
   app.use('/api/public', publicRouter);
   const server = app.listen(0, '127.0.0.1');

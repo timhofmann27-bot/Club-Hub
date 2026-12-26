@@ -4,6 +4,7 @@ import { de } from 'date-fns/locale';
 import { Check, Gavel } from 'lucide-react';
 import Panel from '../ui/Panel';
 import Sticker from '../ui/Sticker';
+import EmptyState from '../ui/EmptyState';
 import { penaltyStatusLabel, sumOpenMoney } from '../../lib/penaltyCatalog.ts';
 import { formatEuro } from '../../lib/merchPricing';
 import PenaltyDetail from '../PenaltyDetail';
@@ -20,9 +21,10 @@ const fmt = (value: string) => {
 
 /**
  * „Meine Strafen“: offene zuerst, dann erledigte (aufgehobene nie).
- * Offene stehen zusätzlich als Hinweis im Dashboard. Ohne Einträge unsichtbar.
+ * Ohne Einträge unsichtbar – außer `showEmpty` (dann mit Leerzustand im
+ * Reiter „Für mich“ der Satzung).
  */
-export default function MyPenaltiesPanel() {
+export default function MyPenaltiesPanel({ showEmpty = false }: { showEmpty?: boolean }) {
   const [items, setItems] = useState<Penalty[] | null>(null);
 
   useEffect(() => {
@@ -34,7 +36,15 @@ export default function MyPenaltiesPanel() {
     return () => { alive = false; };
   }, []);
 
-  if (!items || items.length === 0) return null;
+  if (!items) return null;
+  if (items.length === 0) {
+    if (!showEmpty) return null;
+    return (
+      <Panel label="Meine Strafen">
+        <EmptyState compact icon={Check} title="Keine Strafen" hint="Bei dir ist gerade nichts offen." />
+      </Panel>
+    );
+  }
   const openCount = items.filter((p) => p.status === 'open').length;
   const openMoney = sumOpenMoney(items);
 

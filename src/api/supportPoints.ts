@@ -22,9 +22,7 @@ export class SupportPointInviteError extends Error {
 interface SupportPointMemberRow {
   id: number;
   name: string;
-  password_hash: string | null;
-  google_id: string | null;
-  is_admin_account: number;
+  has_account: number;
 }
 
 function assertPositiveId(id: number, label: string) {
@@ -129,9 +127,7 @@ export function inviteSupportPointsToEvent(
     SELECT DISTINCT
       p.id,
       p.name,
-      p.password_hash,
-      p.google_id,
-      EXISTS(SELECT 1 FROM admin_users a WHERE a.person_id = p.id) AS is_admin_account
+      p.has_account
     FROM persons p
     JOIN person_group_memberships pgm ON pgm.person_id = p.id
     WHERE pgm.group_id IN (${placeholders})
@@ -161,8 +157,7 @@ export function inviteSupportPointsToEvent(
       }
 
       // Ohne App-Konto keine Einladung mehr (Antworten nur noch in der App).
-      const hasProfile = Boolean(person.password_hash || person.google_id || person.is_admin_account);
-      if (!hasProfile) {
+      if (!person.has_account) {
         noProfileNames.push(person.name);
         continue;
       }

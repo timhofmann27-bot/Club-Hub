@@ -1,5 +1,5 @@
 import {
-  Home, CalendarDays, Pin, Users, UserCircle, Settings,
+  Home, CalendarDays, Pin, Users, UserCircle, Settings, Scale,
   LayoutDashboard, type LucideIcon,
 } from 'lucide-react';
 
@@ -37,6 +37,7 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/kalender', label: 'Kalender', icon: CalendarDays, group: 'app', desktop: true, shortcut: 'k', shortcutLabel: 'Zum Kalender' },
   { path: '/pinnwand', label: 'Pinnwand', icon: Pin, group: 'app', desktop: true, shortcut: 'w', shortcutLabel: 'Zur Pinnwand' },
   { path: '/persons', label: 'Mitglieder', icon: Users, group: 'app', shortcut: 'm', shortcutLabel: 'Zu den Mitgliedern' },
+  { path: '/satzung', label: 'Satzung', icon: Scale, group: 'app' },
   { path: '/profil', label: 'Mein Profil', icon: UserCircle, group: 'me', shortcut: 'p', shortcutLabel: 'Zum Profil' },
   { path: '/einstellungen', label: 'Einstellungen', icon: Settings, group: 'me' },
   { path: '/orga', label: 'Orga-Übersicht', icon: LayoutDashboard, group: 'admin', adminOnly: true, shortcut: 'o', shortcutLabel: 'Zur Orga-Übersicht' },

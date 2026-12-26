@@ -21,7 +21,8 @@ function createDatabase() {
       id INTEGER PRIMARY KEY,
       name TEXT NOT NULL,
       password_hash TEXT,
-      google_id TEXT
+      google_id TEXT,
+      has_account INTEGER AS (password_hash IS NOT NULL OR google_id IS NOT NULL)
     );
     CREATE TABLE admin_users (
       id INTEGER PRIMARY KEY,
@@ -128,7 +129,7 @@ test('mehrere Stützpunkte werden als deduplizierte Momentaufnahme eingeladen', 
       (1, 'Passwort-Mitglied', 'hash', NULL),
       (2, 'Google-Mitglied', NULL, 'google-2'),
       (3, 'Ohne Profil', NULL, NULL),
-      (4, 'Admin-Mitglied', NULL, NULL),
+      (4, 'Admin-Mitglied', 'hash', NULL),
       (5, 'Später hinzugefügt', 'hash', NULL);
     INSERT INTO admin_users (id, person_id) VALUES (1, 4);
     INSERT INTO person_group_memberships (person_id, group_id) VALUES

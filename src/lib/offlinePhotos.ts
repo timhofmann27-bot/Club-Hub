@@ -10,6 +10,8 @@
  * Netzwerkfehler/5xx bleiben stehen und werden später erneut versucht.
  */
 
+import { readTeam } from './teamSelection';
+
 const DB_NAME = 'club-hub-photos';
 const STORE = 'uploads';
 
@@ -18,6 +20,8 @@ export interface PhotoUpload {
   eventId: number;
   blob: Blob;
   queuedAt: string;
+  /** Team des Uploads (alte Einträge ohne Feld = Team 1). */
+  team?: string;
 }
 
 function openDb(): Promise<IDBDatabase> {
@@ -34,12 +38,12 @@ function openDb(): Promise<IDBDatabase> {
   });
 }
 
-export async function enqueuePhotoUpload(eventId: number, blob: Blob): Promise<void> {
+export async function enqueuePhotoUpload(eventId: number, blob: Blob, team: string = readTeam() || '1'): Promise<void> {
   try {
     const db = await openDb();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE, 'readwrite');
-      tx.objectStore(STORE).add({ eventId, blob, queuedAt: new Date().toISOString() });
+      tx.objectStore(STORE).add({ eventId, blob, queuedAt: new Date().toISOString(), team });
       tx.oncomplete = () => { db.close(); resolve(); };
       tx.onerror = () => { db.close(); reject(tx.error); };
       tx.onabort = () => { db.close(); reject(tx.error); };
@@ -94,15 +98,16 @@ export async function uploadPhoto(
   eventId: number,
   blob: Blob
 ): Promise<{ status: 'ok' } | { status: 'queued' } | { status: 'error'; error: string }> {
+  const team = readTeam() || '1';
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    await enqueuePhotoUpload(eventId, blob);
+    await enqueuePhotoUpload(eventId, blob, team);
     return { status: 'queued' };
   }
 
   try {
     const res = await fetch(`/api/public/events/${eventId}/photos`, {
       method: 'POST',
-      headers: { 'Content-Type': 'image/webp' },
+      headers: { 'Content-Type': 'image/webp', 'X-Team': team },
       body: blob,
     });
     if (!res.ok) {
@@ -111,7 +116,7 @@ export async function uploadPhoto(
     }
     return { status: 'ok' };
   } catch {
-    await enqueuePhotoUpload(eventId, blob);
+    await enqueuePhotoUpload(eventId, blob, team);
     return { status: 'queued' };
   }
 }
@@ -132,7 +137,7 @@ export async function flushPendingPhotoUploads(): Promise<number> {
     try {
       const res = await fetch(`/api/public/events/${entry.eventId}/photos`, {
         method: 'POST',
-        headers: { 'Content-Type': 'image/webp' },
+        headers: { 'Content-Type': 'image/webp', 'X-Team': entry.team || '1' },
         body: entry.blob,
       });
       if (res.ok) {

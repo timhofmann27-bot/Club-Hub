@@ -6,7 +6,9 @@ import Panel from '../ui/Panel';
 import Button, { ButtonLink } from '../ui/Button';
 import IconButton from '../ui/IconButton';
 import { Input } from '../ui/Field';
+import ConfirmModal from '../ConfirmModal';
 import { useAuth } from '../../contexts/AuthContext';
+import { clearTeam } from '../../lib/teamSelection.ts';
 import DeleteAccountPanel from '../profile/DeleteAccountPanel';
 import PasskeyPanel from './PasskeyPanel';
 import TwoFactorPanel from './TwoFactorPanel';
@@ -221,7 +223,61 @@ export default function AccountTab() {
         <Button variant="secondary" block icon={LogOut} className="text-danger" onClick={handleLogout}>Abmelden</Button>
       </Panel>
 
+      <LeaveTeamPanel />
+
       <DeleteAccountPanel />
     </div>
+  );
+}
+
+/** Team verlassen – für alle, die Mitglied eines Teams sind (Admins zusätzlich unter Verein). */
+function LeaveTeamPanel() {
+  const { team, teams } = useAuth();
+  const [confirming, setConfirming] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+
+  if (!team) return null;
+
+  const leave = async () => {
+    setLeaving(true);
+    try {
+      const res = await fetch('/api/public/teams/leave', { method: 'POST', credentials: 'include' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Team konnte nicht verlassen werden');
+      clearTeam();
+      window.location.assign('/');
+    } catch (err: any) {
+      toast.error(err.message);
+      setLeaving(false);
+      setConfirming(false);
+    }
+  };
+
+  return (
+    <Panel label="Team">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold text-text">{team.name || 'Mein Team'}</p>
+          <p className="text-sm text-text-muted">
+            {teams.length > 1
+              ? `Du bist in ${teams.length} Teams. Beim Verlassen verlierst du nur den Zugang zu diesem Team.`
+              : 'Beim Verlassen verlierst du den Zugang zu diesem Team. Dein Konto bleibt bestehen.'}
+          </p>
+        </div>
+        <Button variant="secondary" size="sm" icon={LogOut} className="text-danger" onClick={() => setConfirming(true)}>
+          Verlassen
+        </Button>
+      </div>
+      <ConfirmModal
+        isOpen={confirming}
+        title="Team verlassen?"
+        message={`Du verlierst den Zugang zu „${team.name || 'diesem Team'}“. Du kannst später mit einem Einladungs-Code wieder beitreten.`}
+        confirmLabel="Verlassen"
+        tone="accent"
+        onConfirm={() => void leave()}
+        onCancel={() => setConfirming(false)}
+        pending={leaving}
+      />
+    </Panel>
   );
 }

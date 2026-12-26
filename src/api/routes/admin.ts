@@ -2,7 +2,6 @@ import { Router } from 'express';
 import type { EventTypeDef } from '../../lib/eventTypes.ts';
 import { approveRegistration, deletePerson, RegistrationError } from '../../services/registrationService.ts';
 import { saveEventTypes } from '../../services/eventTypeService.ts';
-import { describePenalty } from '../../lib/penaltyCatalog.ts';
 import { db, encrypt, decrypt } from '../../db/index.ts';
 import bcrypt from '../bcryptCompat.ts';
 import crypto from 'crypto';
@@ -11,9 +10,8 @@ import QRCode from 'qrcode';
 import { JWT_SECRET, isProd, logAudit, requireAuth, requireFullAdmin, awardXP, calculateAchievementsForPerson, geocodeLocation, HAS_APP_ACCOUNT_SQL, personHasAppAccount } from '../helpers.ts';
 import { z as zod } from 'zod';
 import { normalizeLoginIdentifier } from '../../lib/authIdentifiers.ts';
-import { importTeamAccounts, isLoginNameFree } from '../../db/accounts.ts';
-import { currentTeamId } from '../../db/teams.ts';
-import { accountOfPerson, changeLoginName, followDisplayName, isMemberNameFree, demoteToMember, LoginNameTakenError, removeMembership } from '../../services/accountService.ts';
+import { getAccountsDb, isLoginNameFree } from '../../db/accounts.ts';
+import { accountOfPerson, addMembership, changeLoginName, createAccount, membershipsOf, promoteToAdmin, followDisplayName, isMemberNameFree, demoteToMember, LoginNameTakenError, removeMembership } from '../../services/accountService.ts';
 import { twoFactorRouter, updateAccount } from './auth.ts';
 import { createDatabaseBackup, listDatabaseBackups } from '../../services/backupService.ts';
 
@@ -24,8 +22,6 @@ const archiveSchema = zod.object({
 import { sendNotificationToPerson } from './push.ts';
 import {
   penaltyCatalogSchema,
-  issuePenaltySchema,
-  penaltyStatusSchema,
   supportPointInviteSchema,
   supportPointMembersSchema,
   supportPointSchema,
@@ -43,12 +39,6 @@ import {
   sanitizeText,
   strongPassword,
 } from '../schemas.ts';
-import {
-  issuePenalties,
-  listPenalties,
-  PenaltyError,
-  setPenaltyStatus,
-} from '../../services/penaltyService.ts';
 import {
   createPenaltyCatalogEntry,
   deletePenaltyCatalogEntry,
@@ -379,7 +369,7 @@ adminRouter.post('/events/:id/invitation-steps/:stepId/trigger', (req, res) => {
     if (!step) return res.status(404).json({ error: 'Schritt nicht gefunden' });
 
     // Logic to send invitations to all invitees of this event
-    const invitees = db.prepare('SELECT p.id, p.password_hash FROM invitees i JOIN persons p ON i.person_id = p.id WHERE i.event_id = ?').all(req.params.id) as any[];
+    const invitees = db.prepare('SELECT p.id FROM invitees i JOIN persons p ON i.person_id = p.id WHERE i.event_id = ?').all(req.params.id) as any[];
     const event = db.prepare('SELECT title FROM events WHERE id = ?').get(req.params.id) as any;
 
     const insertNotif = db.prepare(`
@@ -427,7 +417,7 @@ adminRouter.put('/events/:id/archive', (req, res) => {
 adminRouter.post('/events/:id/invites', (req, res) => {
   try {
     const { person_id } = inviteSchema.parse(req.body);
-    const person = db.prepare('SELECT name, password_hash FROM persons WHERE id = ?').get(person_id) as any;
+    const person = db.prepare('SELECT name FROM persons WHERE id = ?').get(person_id) as any;
     if (!person) return res.status(404).json({ error: 'Person not found' });
     // Ohne App-Profil keine Einladung: Rückmeldungen gibt es nur noch in der
     // App (die öffentlichen Einladungslinks sind abgeschafft).
@@ -482,7 +472,7 @@ adminRouter.post('/events/:id/invites/bulk', (req, res) => {
       for (const person_id of person_ids) {
         const existing = db.prepare('SELECT 1 FROM invitees WHERE event_id = ? AND person_id = ?').get(eventId, person_id);
         if (!existing) {
-          const person = db.prepare('SELECT name, password_hash FROM persons WHERE id = ?').get(person_id) as any;
+          const person = db.prepare('SELECT name FROM persons WHERE id = ?').get(person_id) as any;
           if (person) {
             // Ohne App-Profil wird niemand mehr eingeladen (nur noch Antworten in der App).
             if (!personHasAppAccount(person_id)) {
@@ -532,7 +522,7 @@ adminRouter.post('/persons/:id/invite-all-events', (req, res) => {
     }
     const { include_past } = inviteToAllEventsSchema.parse(req.body ?? {});
 
-    const person = db.prepare('SELECT id, name, password_hash FROM persons WHERE id = ?').get(personId) as any;
+    const person = db.prepare('SELECT id, name FROM persons WHERE id = ?').get(personId) as any;
     if (!person) return res.status(404).json({ error: 'Person nicht gefunden' });
     if (!personHasAppAccount(personId)) {
       return res.status(400).json({ error: `${person.name} hat noch kein App-Profil – schick zuerst den Onboarding-Link (Einstellungen → System → Einladungs-Links).` });
@@ -635,7 +625,7 @@ adminRouter.post('/persons/:id/invite-all-events', (req, res) => {
 adminRouter.post('/events/:id/invites/:inviteId/resend', (req, res) => {
   try {
     const invitee = db.prepare(`
-      SELECT i.*, e.title, p.password_hash
+      SELECT i.*, e.title
       FROM invitees i 
       JOIN events e ON i.event_id = e.id 
       JOIN persons p ON i.person_id = p.id
@@ -669,7 +659,7 @@ adminRouter.post('/events/:id/invites/:inviteId/resend', (req, res) => {
 adminRouter.post('/events/:id/remind-pending', (req, res) => {
   try {
     const invitees = db.prepare(`
-      SELECT i.person_id, i.token, p.password_hash
+      SELECT i.person_id, i.token
       FROM invitees i 
       JOIN persons p ON i.person_id = p.id 
       WHERE i.event_id = ? AND (i.status = 'pending' OR i.status IS NULL)
@@ -741,9 +731,10 @@ adminRouter.get('/persons', requireFullAdmin, (req, res) => {
     WHERE p.deleted_at IS NULL
     ORDER BY p.name ASC
   `).all() as any[];
+  const roleNames = db.prepare('SELECT r.name FROM person_roles pr JOIN team_roles r ON r.id = pr.role_id WHERE pr.person_id = ? ORDER BY r.name').pluck();
   const enriched = persons.map(p => {
     const achievements = calculateAchievementsForPerson(p.id);
-    return { ...p, achievements };
+    return { ...p, achievements, roles: roleNames.all(p.id) };
   });
   res.json(enriched);
 });
@@ -774,7 +765,13 @@ adminRouter.put('/persons/:id', requireFullAdmin, (req, res) => {
     if (!previous) return res.status(404).json({ error: 'Mitglied nicht gefunden' });
     // Wer sich anmelden kann, behält einen Anmeldenamen – leeren geht dann nicht.
     const account = accountOfPerson(personId);
-    if (account && username && username !== previous.username) changeLoginName(account.id, username);
+    if (account && username && username !== previous.username) {
+      // Der Anmeldename gilt in allen Teams – über den entscheidet dann nur noch der Mensch selbst.
+      if (membershipsOf(account.id).length > 1) {
+        return res.status(409).json({ error: 'Dieses Mitglied ist in mehreren Teams und ändert seinen Benutzernamen selbst (Einstellungen → Konto).' });
+      }
+      changeLoginName(account.id, username);
+    }
     db.prepare('UPDATE persons SET name = ?, username = ?, email = ?, notes = ? WHERE id = ?')
       .run(name, username || (account ? previous.username : null), email ? encrypt(email) : null, notes ? encrypt(notes) : null, personId);
     followDisplayName(personId, previous.name, name);
@@ -856,93 +853,6 @@ adminRouter.delete('/penalty-catalog/:id', requireFullAdmin, (req: any, res) => 
     res.json({ success: true });
   } catch (e) {
     sendPenaltyCatalogError(res, e, 'Katalogeintrag konnte nicht gelöscht werden');
-  }
-});
-
-// ==================== STRAFEN (vergebene Katalogeinträge) ====================
-
-function sendPenaltyError(res: any, error: unknown, fallback: string) {
-  if (error instanceof PenaltyError) {
-    return res.status(error.status).json({ error: error.message });
-  }
-  const issue = (error as any)?.errors?.[0]?.message;
-  if (issue) return res.status(400).json({ error: issue });
-  console.error(`[penalties] ${fallback}:`, error);
-  return res.status(500).json({ error: fallback });
-}
-
-// GET /api/admin/penalties?status=open|done|all — vergebene Strafen
-adminRouter.get('/penalties', requireFullAdmin, (req: any, res) => {
-  const raw = String(req.query.status ?? 'open');
-  const status = raw === 'done' || raw === 'all' ? raw : 'open';
-  res.json(listPenalties(db, { status, adminId: req.admin?.id ?? null }, decrypt));
-});
-
-// POST /api/admin/penalties — Katalogeintrag an Mitglieder vergeben
-adminRouter.post('/penalties', requireFullAdmin, (req: any, res) => {
-  try {
-    const data = issuePenaltySchema.parse(req.body);
-    const adminId = req.admin?.id ?? null;
-    const result = issuePenalties(
-      db,
-      {
-        personIds: data.person_ids,
-        catalogId: data.catalog_id,
-        eventId: data.event_id ?? null,
-        note: data.note ?? null,
-        adminId,
-      },
-      encrypt,
-    );
-
-    const message = describePenalty({
-      title: result.title,
-      in_kind_penalty: result.inKindPenalty,
-      amount_cents: result.amountCents,
-    });
-    for (const person of result.persons) {
-      try {
-        logAudit('admin', adminId, 'PENALTY_ISSUED', {
-          person_id: person.id,
-          person_name: person.name,
-          catalog_id: data.catalog_id,
-          title: result.title,
-          event_id: data.event_id ?? null,
-        }, req.ip);
-        db.prepare(`
-          INSERT INTO notifications (user_type, user_id, title, message, link)
-          VALUES ('person', ?, 'Strafe erhalten', ?, '/profil')
-        `).run(person.id, message);
-        sendNotificationToPerson(person.id, {
-          title: 'Strafe erhalten',
-          body: message,
-          url: '/profil',
-          critical: true,
-          category: 'penalties',
-        }).catch(console.error);
-      } catch (notificationError) {
-        console.error(`[Strafe] Benachrichtigung für Person ${person.id} fehlgeschlagen:`, notificationError);
-      }
-    }
-
-    res.json({ success: true, created: result.created });
-  } catch (e) {
-    sendPenaltyError(res, e, 'Strafe konnte nicht vergeben werden');
-  }
-});
-
-// PATCH /api/admin/penalties/:id — Status: open | done (erledigt) | revoked (aufgehoben)
-adminRouter.patch('/penalties/:id', requireFullAdmin, (req: any, res) => {
-  try {
-    const id = Number(req.params.id);
-    if (!Number.isInteger(id) || id <= 0) throw new PenaltyError(400, 'Ungültige ID');
-    const { status } = penaltyStatusSchema.parse(req.body);
-    const adminId = req.admin?.id ?? null;
-    const row = setPenaltyStatus(db, id, status, adminId);
-    logAudit('admin', adminId, 'PENALTY_STATUS', { penalty_id: id, person_id: row.person_id, status }, req.ip);
-    res.json({ success: true });
-  } catch (e) {
-    sendPenaltyError(res, e, 'Status konnte nicht geändert werden');
   }
 });
 
@@ -1483,11 +1393,9 @@ adminRouter.post('/admins/promote', requireFullAdmin, (req: any, res) => {
   if (db.prepare('SELECT 1 FROM admin_users WHERE person_id = ?').get(personId)) {
     return res.status(409).json({ error: 'Dieses Mitglied ist schon Admin.' });
   }
-  // '!' passt auf kein Passwort: reine Google-Konten haben keines.
-  const info = db.prepare('INSERT INTO admin_users (username, password_hash, totp_secret, person_id) VALUES (?, ?, ?, ?)')
-    .run(account.username, account.password_hash ?? '!', account.totp_secret, personId);
-  logAudit('admin', req.admin.id, 'ADMIN_CREATED', { new_admin_id: info.lastInsertRowid, username: account.username, promoted: true }, req.ip);
-  res.json({ success: true, id: info.lastInsertRowid });
+  const id = promoteToAdmin(personId);
+  logAudit('admin', req.admin.id, 'ADMIN_CREATED', { new_admin_id: id, username: account.username, promoted: true }, req.ip);
+  res.json({ success: true, id });
 });
 
 adminRouter.post('/admins', requireFullAdmin, async (req, res) => {
@@ -1502,14 +1410,12 @@ adminRouter.post('/admins', requireFullAdmin, async (req, res) => {
     }
 
     const hash = await bcrypt.hash(password, 14);
-    const info = db.prepare('INSERT INTO admin_users (username, password_hash) VALUES (?, ?)').run(username, hash);
-    const adminId = info.lastInsertRowid;
-
-    // Create person for the new admin immediately
-    const personInfo = db.prepare('INSERT INTO persons (name, notes) VALUES (?, ?)').run(username, encrypt('Admin Account'));
-    const personId = personInfo.lastInsertRowid;
-    db.prepare('UPDATE admin_users SET person_id = ? WHERE id = ?').run(personId, adminId);
-    importTeamAccounts(db as any, currentTeamId());
+    const adminId = getAccountsDb().transaction(() => db.transaction(() => {
+      const accountId = createAccount(username, null, { passwordHash: hash });
+      const personId = Number(db.prepare('INSERT INTO persons (name, notes) VALUES (?, ?)').run(username, encrypt('Admin Account')).lastInsertRowid);
+      addMembership(accountId, personId, username);
+      return promoteToAdmin(personId);
+    })())();
 
     logAudit('admin', req.admin.id, 'ADMIN_CREATED', { new_admin_id: adminId, username }, req.ip);
     res.json({ success: true, id: adminId });

@@ -1,9 +1,9 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
-import { CalendarPlus, Check, ChevronRight, Edit2, ExternalLink, FileText, Plus, Search, Send, Trash2, Users, X } from "lucide-react";
+import { CalendarPlus, Check, ChevronRight, Edit2, ExternalLink, FileText, Plus, Search, Send, ShieldCheck, Trash2, Users, X } from "lucide-react";
 import Panel from "../ui/Panel";
-import Button from "../ui/Button";
+import Button, { ButtonLink } from "../ui/Button";
 import Sticker from "../ui/Sticker";
 import Sheet from "../ui/Sheet";
 import EmptyState from "../ui/EmptyState";
@@ -22,12 +22,14 @@ function PersonRow({
   onEdit,
   onDelete,
   onInviteAll,
+  onRoles,
   isAdmin,
 }: {
   person: Person;
   onEdit: (p: Person) => void;
   onDelete: (id: number) => void;
   onInviteAll: (p: Person) => void;
+  onRoles: (p: Person) => void;
   isAdmin: boolean;
 }) {
   const navigate = useNavigate();
@@ -41,6 +43,13 @@ function PersonRow({
           <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
             <span className="truncate text-sm text-text-dim">{person.username ? `@${person.username}` : "Kein Benutzername"}</span>
           </span>
+          {person.roles && person.roles.length > 0 && (
+            <span className="mt-1 flex flex-wrap gap-1">
+              {person.roles.map((role) => (
+                <Sticker key={role} tone="info">{role}</Sticker>
+              ))}
+            </span>
+          )}
         </span>
       </Link>
       {isAdmin ? (
@@ -49,6 +58,7 @@ function PersonRow({
           triggerTitle="Aktionen"
           items={[
             { label: "Profil öffnen", icon: ExternalLink, onClick: () => navigate(`/profil/${person.id}`) },
+            { label: "Rollen", icon: ShieldCheck, onClick: () => onRoles(person) },
             { label: "Bearbeiten", icon: Edit2, onClick: () => onEdit(person) },
             { label: person.has_profile === 0 ? "Einladen erst mit App-Profil" : "Zu allen Aktionen einladen", icon: Send, disabled: person.has_profile === 0, onClick: () => onInviteAll(person) },
             { label: "Löschen", icon: Trash2, danger: true, onClick: () => onDelete(person.id) },
@@ -69,12 +79,14 @@ function MembersList({
   onEdit,
   onDelete,
   onInviteAll,
+  onRoles,
   isAdmin,
 }: {
   members: Person[];
   onEdit: (p: Person) => void;
   onDelete: (id: number) => void;
   onInviteAll: (p: Person) => void;
+  onRoles: (p: Person) => void;
   isAdmin: boolean;
 }) {
   const { grouped, groupKeys } = useMemo(() => {
@@ -108,6 +120,7 @@ function MembersList({
                 onEdit={onEdit}
                 onDelete={onDelete}
                 onInviteAll={onInviteAll}
+                onRoles={onRoles}
                 isAdmin={isAdmin}
               />
             ))}
@@ -177,6 +190,129 @@ function PersonForm({
 }
 
 
+interface RoleOption {
+  id: number;
+  name: string;
+  can_finance: boolean;
+  person_ids: number[];
+}
+
+/** Sheet: Rollen (Trainer, Schatzmeister …) für ein Mitglied auswählen. */
+function RoleAssignSheet({
+  person,
+  onClose,
+  onSaved,
+}: {
+  person: Person;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [roles, setRoles] = useState<RoleOption[] | null>(null);
+  const [selected, setSelected] = useState<number[]>([]);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    fetch('/api/admin/team-roles', { credentials: 'include' })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((d) => {
+        if (!alive) return;
+        const list: RoleOption[] = Array.isArray(d) ? d : [];
+        setRoles(list);
+        setSelected(list.filter((r) => r.person_ids.includes(person.id)).map((r) => r.id));
+      })
+      .catch(() => {
+        if (alive) setRoles([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [person.id]);
+
+  const toggle = (id: number) =>
+    setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/admin/team-roles/person/${person.id}`, {
+        method: 'PUT',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role_ids: selected }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Rollen konnten nicht gespeichert werden');
+      toast.success('Rollen gespeichert');
+      onSaved();
+    } catch (err: any) {
+      toast.error(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Sheet isOpen onClose={() => !saving && onClose()} lockClose={saving} desktopCenter title={`Rollen für ${person.name}`}>
+      <div className="space-y-4 pb-1">
+        {roles === null ? (
+          <p className="text-sm text-text-dim">Wird geladen …</p>
+        ) : roles.length === 0 ? (
+          <EmptyState
+            compact
+            icon={ShieldCheck}
+            title="Noch keine Rollen"
+            hint="Lege Rollen wie Trainer oder Schatzmeister unter Einstellungen → Verein an."
+            action={
+              <ButtonLink to="/einstellungen?tab=verein" variant="secondary" size="sm">
+                Zu den Einstellungen
+              </ButtonLink>
+            }
+          />
+        ) : (
+          <ul className="space-y-2">
+            {roles.map((role) => {
+              const active = selected.includes(role.id);
+              return (
+                <li key={role.id}>
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={active}
+                    onClick={() => toggle(role.id)}
+                    className={`flex min-h-12 w-full items-center gap-3 rounded-md border px-3 text-left transition-colors ${
+                      active ? 'border-accent bg-accent-muted' : 'border-border bg-surface-elevated hover:border-border-strong'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-xs border ${
+                        active ? 'border-accent bg-accent text-accent-foreground' : 'border-border-strong text-transparent'
+                      }`}
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-sm font-semibold text-text">{role.name}</span>
+                    {role.can_finance && <Sticker tone="info">Kasse</Sticker>}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <div className="grid grid-cols-[1fr_2fr] gap-2 pt-1">
+          <Button variant="secondary" onClick={onClose} disabled={saving}>
+            Abbrechen
+          </Button>
+          <Button icon={Check} loading={saving} disabled={roles === null || roles.length === 0} onClick={() => void save()}>
+            Speichern
+          </Button>
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
 interface MembersTabProps {
   members: Person[];
   loading: boolean;
@@ -193,6 +329,7 @@ export default function MembersTab({ members, loading, isAdmin, aktionen, onRelo
   const [selectedAktionId, setSelectedAktionId] = useState("");
   const [isInviting, setIsInviting] = useState(false);
   const [editTarget, setEditTarget] = useState<Person | null>(null);
+  const [roleTarget, setRoleTarget] = useState<Person | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [inviteAllTarget, setInviteAllTarget] = useState<Person | null>(null);
@@ -365,7 +502,26 @@ export default function MembersTab({ members, loading, isAdmin, aktionen, onRelo
           />
         </Panel>
       ) : (
-        <MembersList members={filtered} onEdit={openEdit} onDelete={setDeleteId} onInviteAll={setInviteAllTarget} isAdmin={isAdmin} />
+        <MembersList
+          members={filtered}
+          onEdit={openEdit}
+          onDelete={setDeleteId}
+          onInviteAll={setInviteAllTarget}
+          onRoles={setRoleTarget}
+          isAdmin={isAdmin}
+        />
+      )}
+
+      {roleTarget && (
+        <RoleAssignSheet
+          key={roleTarget.id}
+          person={roleTarget}
+          onClose={() => setRoleTarget(null)}
+          onSaved={() => {
+            setRoleTarget(null);
+            onReload();
+          }}
+        />
       )}
 
       {showModal && (

@@ -23,6 +23,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { calcOrder, formatEuro } from '../lib/merchPricing';
 import type { StatusTone } from '../lib/rsvpStatus';
 import { cn } from '../lib/utils';
+import { teamKey } from '../lib/teamSelection';
 import {
   EditProductSheet, NewProductSheet, NoPhoto, PhotoInput, PriceSheet, uploadMerchPhotos, MAX_PHOTOS,
   type AdminProduct,
@@ -89,7 +90,7 @@ const ORDER_STATUS: Record<Order['status'], { label: string; tone: StatusTone; i
 
 function readCart(): CartLine[] {
   try {
-    const raw = localStorage.getItem(CART_KEY);
+    const raw = localStorage.getItem(teamKey(CART_KEY));
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed : [];
   } catch {
@@ -97,7 +98,7 @@ function readCart(): CartLine[] {
   }
 }
 function writeCart(lines: CartLine[]) {
-  try { localStorage.setItem(CART_KEY, JSON.stringify(lines)); } catch { /* privater Modus */ }
+  try { localStorage.setItem(teamKey(CART_KEY), JSON.stringify(lines)); } catch { /* privater Modus */ }
 }
 const fmtDate = (iso: string | null, pattern: string) => {
   if (!iso) return '';

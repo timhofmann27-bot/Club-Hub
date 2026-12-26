@@ -1,7 +1,27 @@
 import { useEffect, useRef } from 'react';
+import { readTeam, storeTeam, teamFromUrl } from './teamSelection';
 
 export const PUSH_RECEIVED_EVENT = 'jt-push-received';
 export const NAVIGATE_EVENT = 'jt-navigate';
+
+/** Öffnet eine Push-Ziel-URL im richtigen Team (Teamwechsel lädt die App neu). */
+function openTarget(raw: string): string | null {
+  const targetTeam = teamFromUrl(raw);
+  if (!targetTeam) return raw;
+  if (targetTeam !== readTeam()) {
+    storeTeam(targetTeam);
+    window.location.assign(raw);
+    return null;
+  }
+  try {
+    const url = new URL(raw, window.location.origin);
+    if (url.origin !== window.location.origin) return raw;
+    url.searchParams.delete('team');
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return raw;
+  }
+}
 
 /**
  * Hört auf Nachrichten des Service Workers (Push erhalten / Navigations-
@@ -24,8 +44,10 @@ export function useServiceWorkerMessages(onNavigate?: (url: string) => void) {
       if (data.type === 'jt-push-received') {
         window.dispatchEvent(new CustomEvent(PUSH_RECEIVED_EVENT, { detail: data.payload }));
       } else if (data.type === 'jt-navigate' && typeof data.url === 'string') {
-        window.dispatchEvent(new CustomEvent(NAVIGATE_EVENT, { detail: { url: data.url } }));
-        navRef.current?.(data.url);
+        const target = openTarget(data.url);
+        if (!target) return;
+        window.dispatchEvent(new CustomEvent(NAVIGATE_EVENT, { detail: { url: target } }));
+        navRef.current?.(target);
       }
     };
 

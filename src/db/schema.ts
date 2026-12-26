@@ -824,6 +824,37 @@ export function initSchema(db: Database.Database, options: { seedAdmin: boolean 
     // in_kind_penalty NULL. penalties.amount_cents ist ein Snapshot wie title.
     `ALTER TABLE penalty_catalog ADD COLUMN amount_cents INTEGER`,
     `ALTER TABLE penalties ADD COLUMN amount_cents INTEGER`,
+    // „Gehört zu einem Konto“; die Zugangsdaten selbst liegen in accounts.db.
+    `ALTER TABLE persons ADD COLUMN has_account INTEGER NOT NULL DEFAULT 0`,
+    // Rollen im Team (Trainer, Schatzmeister …). can_finance: darf Beiträge und Strafen verwalten.
+    `CREATE TABLE IF NOT EXISTS team_roles (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      can_finance INTEGER NOT NULL DEFAULT 0 CHECK (can_finance IN (0, 1))
+    )`,
+    `CREATE TABLE IF NOT EXISTS person_roles (
+      person_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+      role_id INTEGER NOT NULL REFERENCES team_roles(id) ON DELETE CASCADE,
+      PRIMARY KEY (person_id, role_id)
+    )`,
+    // Beiträge: Die App merkt sich nur, wer bezahlt hat – sie bewegt kein Geld.
+    `CREATE TABLE IF NOT EXISTS dues (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+      due_date TEXT,
+      reminded_at TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS due_payments (
+      due_id INTEGER NOT NULL REFERENCES dues(id) ON DELETE CASCADE,
+      person_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+      status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'paid', 'waived')),
+      resolved_at DATETIME,
+      resolved_by_person_id INTEGER REFERENCES persons(id) ON DELETE SET NULL,
+      PRIMARY KEY (due_id, person_id)
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_due_payments_person ON due_payments(person_id, status)`,
     // Gast-Link: eine Adresse pro Aktion, benannte Zu-/Absage ohne Konto.
     `CREATE TABLE IF NOT EXISTS event_guest_links (
       id INTEGER PRIMARY KEY AUTOINCREMENT,

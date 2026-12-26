@@ -12,7 +12,7 @@ test('Teams sind vollständig getrennt', async (t) => {
   Object.assign(process.env, {
     ADMIN_PASSWORD: 'TemporaryFixturePassword1!', JWT_SECRET: 'isolated-test-session-secret-not-for-production',
   });
-  const { db, getTeamDb, openAllTeams } = await import('../src/db/index.ts');
+  const { createTeamDb, db, getTeamDb, openAllTeams } = await import('../src/db/index.ts');
   const { currentTeamId, forEachTeam, listTeamIds, runInTeam, teamBackupDir, teamDir, teamFilesDir } = await import('../src/db/teams.ts');
   t.after(() => {
     for (const id of ['1', 'zwei']) getTeamDb(id).close();
@@ -40,6 +40,10 @@ test('Teams sind vollständig getrennt', async (t) => {
   await t.test('gleiche IDs, getrennte Daten', () => {
     openAllTeams();
     assert.deepEqual(listTeamIds(), ['1']);
+    assert.throws(() => getTeamDb('zwei'), /nicht gefunden/, 'nur ausdrücklich angelegte Teams');
+    assert.deepEqual(listTeamIds(), ['1']);
+    createTeamDb('zwei');
+    assert.throws(() => createTeamDb('zwei'), /gibt es schon/);
     const first = inTeam('1', () => addEvent('Training FC'));
     const second = inTeam('zwei', () => addEvent('Chorprobe'));
     assert.equal(first, second);

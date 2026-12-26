@@ -146,6 +146,28 @@ test('offlineRsvp: respondRsvp online Erfolg → ok, nicht gequeued', async () =
   delete (globalThis as any).navigator;
 });
 
+test('offlineRsvp: gleicher Token in zwei Teams bleibt getrennt, flush sendet das richtige X-Team', async () => {
+  (globalThis as any).localStorage = makeLocalStorage();
+  enqueueRsvp({ token: 'same', status: 'yes', queuedAt: 'a', team: '1' });
+  enqueueRsvp({ token: 'same', status: 'no', queuedAt: 'b', team: '2' });
+  assert.deepEqual(getPendingRsvps().map((q) => [q.token, q.team, q.status]), [
+    ['same', '1', 'yes'],
+    ['same', '2', 'no'],
+  ]);
+
+  const calls: Array<{ team: string; status: string }> = [];
+  setFetch(async (_url: string, init?: any) => {
+    calls.push({ team: init.headers['X-Team'], status: JSON.parse(init.body).status });
+    return { ok: true, status: 200 };
+  });
+  assert.equal(await flushPendingRsvps(), 2);
+  assert.deepEqual(calls, [{ team: '1', status: 'yes' }, { team: '2', status: 'no' }]);
+  assert.equal(getPendingRsvps().length, 0);
+  delete (globalThis as any).localStorage;
+  delete (globalThis as any).fetch;
+  delete (globalThis as any).navigator;
+});
+
 test('offlineRsvp: flush — ok entfernt, 404 entfernt, 401 bleibt', async () => {
   (globalThis as any).localStorage = makeLocalStorage();
   enqueueRsvp({ token: 'ok', status: 'yes', queuedAt: 'a' });

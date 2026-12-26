@@ -306,3 +306,13 @@ export const issuePenaltySchema = z.object({
 export const penaltyStatusSchema = z.object({
   status: z.enum(['open', 'done', 'revoked']),
 });
+
+export const duePeopleSchema = issuePenaltySchema.pick({ person_ids: true });
+
+export const dueSchema = duePeopleSchema.extend({
+  title: z.string().trim().min(3, 'Titel muss mindestens 3 Zeichen lang sein').max(80, 'Titel ist zu lang (max. 80 Zeichen)').transform(sanitizeText),
+  amount_cents: z.number().int('Betrag in Cent angeben').min(1, 'Betrag muss größer als 0 € sein').max(1_000_000, 'Betrag ist zu hoch (max. 10.000 €)'),
+  due_date: z.string().date('Ungültiges Datum').nullish().transform((v) => v ?? null),
+});
+
+export const dueStatusSchema = z.object({ status: z.enum(['open', 'paid', 'waived']) });

@@ -1,8 +1,8 @@
 import type { Database } from 'better-sqlite3';
 import crypto from 'node:crypto';
 import { getAccountsDb } from '../db/accounts.ts';
-import { db as teamDb, encrypt as encryptText } from '../db/index.ts';
-import { currentTeamId } from '../db/teams.ts';
+import { db as teamDb, encrypt as encryptText, findTeamWith, teamName } from '../db/index.ts';
+import { currentTeamId, runInTeam } from '../db/teams.ts';
 import { accountOfPerson, addMembership, getAccount, personOfAccount } from './accountService.ts';
 import { canonicalizeLoginIdentifier, normalizeLoginIdentifier } from '../lib/authIdentifiers.ts';
 import { isPersonLoginIdentifierAvailable } from '../lib/loginLookup.ts';
@@ -30,7 +30,7 @@ export function approveRegistration(db: Database, requestId: number | string, en
     if (request.status === 'approved') throw new RegistrationError(409, 'Anfrage wurde bereits genehmigt');
 
     let personId: number | null = request.person_id
-      ? (db.prepare('SELECT id FROM persons WHERE id = ? AND password_hash IS NULL AND google_id IS NULL AND deleted_at IS NULL')
+      ? (db.prepare('SELECT id FROM persons WHERE id = ? AND has_account = 0 AND deleted_at IS NULL')
         .get(request.person_id) as { id: number } | undefined)?.id ?? null
       : null;
     if (!personId) {
@@ -75,13 +75,23 @@ const isActivePerson = (id: number) => !!teamDb.prepare('SELECT 1 FROM persons W
 const unclaimed = (id: number | null): number | null => (id && isActivePerson(id) && !accountOfPerson(id) ? id : null);
 const isNameFree = (name: string, exceptId?: number) => isPersonLoginIdentifierAvailable(teamDb as any, name, exceptId);
 
+const UNKNOWN_CODE = 'Diesen Code gibt es nicht (mehr). Bitte frag nach einem neuen Einladungs-Link.';
+
+/** Führt `fn` im Team aus, zu dem der Code gehört. */
+export function inInvitedTeam<T>(rawCode: string, fn: () => T): T {
+  const code = normalizeCode(rawCode);
+  const team = findTeamWith("SELECT 1 FROM (SELECT code FROM invites UNION ALL SELECT code FROM registration_requests WHERE status = 'approved') WHERE code = ?", code);
+  if (!team) throw new RegistrationError(404, UNKNOWN_CODE);
+  return runInTeam(team, fn);
+}
+
 function findTicket(rawCode: string): Ticket {
   const code = normalizeCode(rawCode);
   const request = teamDb.prepare("SELECT id, name, email, person_id FROM registration_requests WHERE code = ? AND status = 'approved'").get(code) as any;
   if (request) return { kind: 'request', id: request.id, name: request.name, email: request.email || null, personId: unclaimed(request.person_id) };
 
   const invite = teamDb.prepare('SELECT * FROM invites WHERE code = ?').get(code) as any;
-  if (!invite) throw new RegistrationError(404, 'Diesen Code gibt es nicht (mehr). Bitte frag nach einem neuen Einladungs-Link.');
+  if (!invite) throw new RegistrationError(404, UNKNOWN_CODE);
   if (invite.expires_at && new Date(invite.expires_at) < new Date()) {
     throw new RegistrationError(410, 'Dieser Einladungs-Link ist abgelaufen. Bitte frag nach einem neuen.');
   }
@@ -94,11 +104,10 @@ function findTicket(rawCode: string): Ticket {
 /** Was der Link verrät, bevor man sich anmeldet. Wirft bei ungültigem Code. */
 export function previewInvite(code: string): { teamName: string | null; needsApproval: boolean } {
   const ticket = findTicket(code);
-  const name = teamDb.prepare("SELECT value FROM system_settings WHERE key = 'team_name'").pluck().get() as string | undefined;
-  return { teamName: name?.trim() || null, needsApproval: ticket.kind === 'invite' && ticket.needsApproval };
+  return { teamName: teamName(currentTeamId()), needsApproval: ticket.kind === 'invite' && ticket.needsApproval };
 }
 
-export interface JoinResult { status: 'joined' | 'pending'; personId: number | null; title: string; notice: string; link: string }
+export interface JoinResult { teamId: string; status: 'joined' | 'pending'; personId: number | null; title: string; notice: string; link: string }
 
 const inBothDatabases = <T>(fn: () => T): T => getAccountsDb().transaction(() => teamDb.transaction(fn)())();
 
@@ -126,16 +135,16 @@ export function joinTeam(accountId: number, code: string, wantedName?: string | 
     let result: JoinResult;
     if (needsApproval) {
       // Sonst verbraucht wiederholtes Anfragen den Code und benachrichtigt die Admins jedes Mal.
-      if (joinRequestStatus(accountId) === 'pending') throw new RegistrationError(409, 'Deine Anfrage wartet schon auf Bestätigung.');
+      if (hasPendingRequest(accountId)) throw new RegistrationError(409, 'Deine Anfrage wartet schon auf Bestätigung.');
       getAccountsDb().prepare(`
         INSERT INTO join_requests (account_id, team_id, name, person_id) VALUES (?, ?, ?, ?)
         ON CONFLICT (account_id, team_id) DO UPDATE SET name = excluded.name, person_id = excluded.person_id,
           status = 'pending', created_at = CURRENT_TIMESTAMP
       `).run(accountId, currentTeamId(), name, personId);
-      result = { status: 'pending', personId: null, title: 'Beitrittsanfrage', notice: `${name} (@${account.username}) möchte beitreten.`, link: '/persons?tab=anfragen' };
+      result = { teamId: currentTeamId(), status: 'pending', personId: null, title: 'Beitrittsanfrage', notice: `${name} (@${account.username}) möchte beitreten.`, link: '/persons?tab=anfragen' };
     } else {
       const id = becomeMember(accountId, name, personId, ticket.kind === 'request' ? ticket.email : null);
-      result = { status: 'joined', personId: id, title: 'Neues Mitglied', notice: `${name} (@${account.username}) ist beigetreten.`, link: '/persons' };
+      result = { teamId: currentTeamId(), status: 'joined', personId: id, title: 'Neues Mitglied', notice: `${name} (@${account.username}) ist beigetreten.`, link: '/persons' };
     }
     teamDb.prepare("INSERT INTO notifications (user_type, title, message, link) VALUES ('admin', ?, ?, ?)").run(result.title, result.notice, result.link);
     return result;
@@ -184,9 +193,12 @@ export const listJoinRequests = () => (getAccountsDb().prepare(`
   WHERE r.team_id = ? AND r.status = 'pending' ORDER BY r.id
 `).all(currentTeamId()) as JoinRequest[]).map((r) => ({ ...r, personId: unclaimed(r.personId) }));
 
-/** Stand der eigenen Anfrage. */
+const hasPendingRequest = (accountId: number) =>
+  !!getAccountsDb().prepare("SELECT 1 FROM join_requests WHERE account_id = ? AND team_id = ? AND status = 'pending'").get(accountId, currentTeamId());
+
+/** Stand der eigenen Anfragen über alle Teams; eine offene geht vor. */
 export const joinRequestStatus = (accountId: number) =>
-  (getAccountsDb().prepare('SELECT status FROM join_requests WHERE account_id = ? AND team_id = ?').pluck().get(accountId, currentTeamId()) ?? null) as 'pending' | 'rejected' | null;
+  (getAccountsDb().prepare("SELECT status FROM join_requests WHERE account_id = ? ORDER BY status != 'pending', id DESC LIMIT 1").pluck().get(accountId) ?? null) as 'pending' | 'rejected' | null;
 
 export function approveJoinRequest(requestId: number): { personId: number; name: string } {
   return inBothDatabases(() => {

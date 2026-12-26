@@ -4,8 +4,8 @@ import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { z } from 'zod';
 import { db, logAudit, requireAuth, requireFullAdmin } from '../helpers.ts';
 import { getAccountsDb } from '../../db/accounts.ts';
-import { currentTeamId } from '../../db/teams.ts';
-import { findAccountForLogin, personOfAccount, setPassword, type Account } from '../../services/accountService.ts';
+import { currentTeamId, DEFAULT_TEAM_ID, runInTeam, type TeamId } from '../../db/teams.ts';
+import { findAccountForLogin, membershipsOf, personOfAccount, setPassword, type Account } from '../../services/accountService.ts';
 import { canonicalizeLoginIdentifier, normalizeLoginIdentifier } from '../../lib/authIdentifiers.ts';
 import { strongPassword } from '../schemas.ts';
 import bcrypt from '../bcryptCompat.ts';
@@ -34,10 +34,19 @@ function limits(scope: string) {
     keyGenerator: (req) => `${scope}:account:${digest(canonicalizeLoginIdentifier(typeof req.body?.username === 'string' ? req.body.username.slice(0, 100) : ''))}` });
   return [byIp, byName];
 }
-/** Nur Konten dieses Teams mit Passwort; die Freigabe macht dessen Admin. */
 function resettable(username: string): Account | undefined {
   const found = findAccountForLogin(username);
-  return found?.password_hash && personOfAccount(found.id) ? found : undefined;
+  return found?.password_hash ? found : undefined;
+}
+
+/**
+ * Wer die Freigabe erteilt: bei genau einem Team dessen Admins. Ein Konto in
+ * mehreren Teams (oder in keinem) gibt nur der Betreiber frei – sonst käme der
+ * Admin des einen Teams an die Daten des anderen.
+ */
+function responsibleTeam(accountId: number): TeamId {
+  const teams = membershipsOf(accountId);
+  return teams.length === 1 ? teams[0].teamId : DEFAULT_TEAM_ID;
 }
 
 passwordResetRouter.post('/request', ...limits('request'), (req, res) => {
@@ -45,7 +54,7 @@ passwordResetRouter.post('/request', ...limits('request'), (req, res) => {
   if (!parsed.success) return res.status(400).json({ error: 'Ungültige Eingabedaten' });
   const { username } = parsed.data;
   const target = resettable(username);
-  if (target) {
+  if (target) runInTeam(responsibleTeam(target.id), () => {
     const accounts = getAccountsDb();
     accounts.transaction(() => {
       accounts.prepare("UPDATE password_reset_requests SET status = 'superseded', code_hash = NULL WHERE account_id = ? AND status IN ('pending', 'approved')").run(target.id);
@@ -58,7 +67,7 @@ passwordResetRouter.post('/request', ...limits('request'), (req, res) => {
       }
       logAudit('person', personOfAccount(target.id), 'PASSWORD_RESET_REQUESTED', {}, req.ip);
     })();
-  }
+  });
   res.setHeader('Cache-Control', 'no-store');
   return res.json(genericRequest);
 });
@@ -77,9 +86,11 @@ passwordResetRouter.post('/complete', ...limits('complete'), async (req, res) =>
   try {
   const newHash = await bcrypt.hash(newPassword, 12);
   const accounts = getAccountsDb();
-  const succeeded = accounts.transaction(() => {
-    const row = accounts.prepare("SELECT id, code_hash, expires_at, attempts FROM password_reset_requests WHERE account_id = ? AND status = 'approved' ORDER BY id DESC LIMIT 1")
-      .get(target.id) as { id: number; code_hash: string; expires_at: string; attempts: number } | undefined;
+  const team = responsibleTeam(target.id);
+  const succeeded = runInTeam(team, () => accounts.transaction(() => {
+    // Nur Freigaben des Teams, das jetzt noch zuständig ist.
+    const row = accounts.prepare("SELECT id, code_hash, expires_at, attempts FROM password_reset_requests WHERE account_id = ? AND team_id = ? AND status = 'approved' ORDER BY id DESC LIMIT 1")
+      .get(target.id, team) as { id: number; code_hash: string; expires_at: string; attempts: number } | undefined;
     if (!row) return false;
     if (Date.parse(row.expires_at) <= Date.now()) {
       accounts.prepare("UPDATE password_reset_requests SET status = 'expired', code_hash = NULL WHERE id = ?").run(row.id);
@@ -99,7 +110,7 @@ passwordResetRouter.post('/complete', ...limits('complete'), async (req, res) =>
       .run(now(), row.id);
     logAudit('person', personOfAccount(target.id), 'PASSWORD_RESET_COMPLETED', { requestId: row.id }, req.ip);
     return true;
-  })();
+  })());
   if (!succeeded) return res.status(401).json(genericComplete);
   res.setHeader('Cache-Control', 'no-store');
   return res.json({ success: true });

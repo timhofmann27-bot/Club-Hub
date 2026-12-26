@@ -26,7 +26,8 @@ function createDatabase() {
     CREATE TABLE persons (
       id INTEGER PRIMARY KEY,
       name TEXT NOT NULL,
-      password_hash TEXT
+      password_hash TEXT,
+      has_account INTEGER AS (password_hash IS NOT NULL)
     );
     CREATE TABLE invitees (
       id INTEGER PRIMARY KEY,

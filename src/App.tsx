@@ -46,7 +46,8 @@ const Pinnwand = React.lazy(() => import('./pages/Pinnwand'));
 const MemberProfile = React.lazy(() => import('./pages/MemberProfile'));
 const ShopPage = React.lazy(() => import('./pages/ShopPage'));
 const CalendarPage = React.lazy(() => import('./pages/CalendarPage'));
-const PenaltyCatalog = React.lazy(() => import('./pages/PenaltyCatalog'));
+const SatzungPage = React.lazy(() => import('./pages/SatzungPage'));
+const CreateTeamPage = React.lazy(() => import('./pages/CreateTeamPage'));
 const SettingsPage = React.lazy(() => import('./pages/SettingsPage'));
 const Checkin = React.lazy(() => import('./pages/Checkin'));
 const GuestEvent = React.lazy(() => import('./pages/GuestEvent'));
@@ -167,7 +168,9 @@ export default function App() {
             <Route path="dashboard" element={<Navigate to="/" replace />} />
             <Route path="kalender" element={<CalendarPage />} />
             <Route path="pinnwand" element={<Pinnwand />} />
-            <Route path="strafenkatalog" element={<PenaltyCatalog />} />
+            <Route path="satzung" element={<SatzungPage />} />
+            <Route path="strafenkatalog" element={<Navigate to="/satzung" replace />} />
+            <Route path="team-gruenden" element={<CreateTeamPage />} />
             <Route path="profil" element={<MemberProfile />} />
             <Route path="profil/:id" element={<MemberProfile />} />
             {/* Alte Profil-Links/QR-Codes zeigten auf /profile/:id */}

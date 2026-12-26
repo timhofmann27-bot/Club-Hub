@@ -34,4 +34,6 @@ export interface Person {
   equipped_calling_card?: string | null;
   coins?: number;
   interests?: string;
+  /** Rollen im Team (Trainer, Schatzmeister …) */
+  roles?: string[];
 }

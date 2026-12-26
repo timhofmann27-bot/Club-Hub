@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { startOfDay, endOfDay } from 'date-fns';
 import { usePushRefresh } from '../lib/pushEvents.ts';
 import { expandRecurringDates } from '../lib/recurrence';
+import { teamKey } from '../lib/teamSelection.ts';
 
 /**
  * Dock-Badges für das mobile Bottom-Dock:
@@ -20,7 +21,7 @@ const PINNWAND_LAST_SEEN_KEY = 'jt-pinnwand-last-seen';
 /** Wird von der Pinnwand-Seite aufgerufen, sobald die Beiträge geladen sind. */
 export function markPinnwandSeen(): void {
   try {
-    localStorage.setItem(PINNWAND_LAST_SEEN_KEY, new Date().toISOString());
+    localStorage.setItem(teamKey(PINNWAND_LAST_SEEN_KEY), new Date().toISOString());
   } catch {
     // Private Mode / Speicher voll — Badge-Funktion ist best-effort.
   }
@@ -28,7 +29,7 @@ export function markPinnwandSeen(): void {
 
 export function getPinnwandLastSeen(): number {
   try {
-    const raw = localStorage.getItem(PINNWAND_LAST_SEEN_KEY);
+    const raw = localStorage.getItem(teamKey(PINNWAND_LAST_SEEN_KEY));
     if (!raw) return 0;
     const t = new Date(raw).getTime();
     return Number.isFinite(t) ? t : 0;

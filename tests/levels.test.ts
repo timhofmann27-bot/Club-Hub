@@ -10,7 +10,8 @@ test('Level: Punkte pro Anlass einmal, pro Verein abschaltbar', async (t) => {
   process.chdir(dir);
   Object.assign(process.env, { ADMIN_USERNAME: 'chef', ADMIN_PASSWORD: 'AdminPasswort-1', JWT_SECRET: 'isolated-test-session-secret-not-for-production' });
   const { getTeamDb } = await import('../src/db/index.ts');
-  const { teamContext, runInTeam } = await import('../src/db/teams.ts');
+  const { runInTeam } = await import('../src/db/teams.ts');
+  const { teamContext } = await import('../src/api/session.ts');
   const { getAccountsDb } = await import('../src/db/accounts.ts');
   const { initSchema } = await import('../src/db/schema.ts');
   const { accountOfPerson } = await import('../src/services/accountService.ts');
@@ -27,7 +28,7 @@ test('Level: Punkte pro Anlass einmal, pro Verein abschaltbar', async (t) => {
   const itemId = Number(db.prepare("INSERT INTO checklists (event_id, item_name) VALUES (?, 'Bälle')").run(eventId).lastInsertRowid);
 
   const app = express();
-  app.use(teamContext, express.json(), cookieParser());
+  app.use(express.json(), cookieParser(), teamContext);
   app.use('/api/public', publicRouter);
   const server = app.listen(0, '127.0.0.1');
   await new Promise<void>((resolve) => server.once('listening', resolve));

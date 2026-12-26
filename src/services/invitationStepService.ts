@@ -49,11 +49,11 @@ export async function checkAndSendScheduledInvitationSteps(options: InvitationSt
   let sent = 0;
   for (const step of dueSteps) {
     const invitees = database.prepare(
-      'SELECT p.id, p.password_hash FROM invitees i JOIN persons p ON i.person_id = p.id WHERE i.event_id = ?'
-    ).all(step.event_id) as { id: number; password_hash: string | null }[];
+      'SELECT p.id, p.has_account FROM invitees i JOIN persons p ON i.person_id = p.id WHERE i.event_id = ?'
+    ).all(step.event_id) as { id: number; has_account: number }[];
 
     for (const invitee of invitees) {
-      if (invitee.password_hash) {
+      if (invitee.has_account) {
         insertNotif.run(invitee.id, step.name, step.message, `/events/${step.event_id}`);
         send(invitee.id, {
           title: step.name,

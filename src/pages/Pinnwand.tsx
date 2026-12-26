@@ -14,6 +14,7 @@ import { submitWrite, uniqueWriteId } from '../lib/offlineWrites.ts';
 import PullToRefresh from '../components/ui/PullToRefresh';
 import { useOfflineWritesRefresh } from '../lib/offlineWritesSync.ts';
 import { haptics } from '../lib/haptics.ts';
+import { teamKey } from '../lib/teamSelection.ts';
 import type { BoardPost, GearItem } from '../types/board.ts';
 import BoardFilterTabs from '../components/board/BoardFilterTabs.tsx';
 import BoardPostCard from '../components/board/BoardPostCard.tsx';
@@ -45,7 +46,7 @@ export default function Pinnwand() {
 
   const [lastSeenComments, setLastSeenComments] = useState<Record<number, string>>(() => {
     try {
-      return JSON.parse(localStorage.getItem('pinnwand_last_seen_comments') || '{}');
+      return JSON.parse(localStorage.getItem(teamKey('pinnwand_last_seen_comments')) || '{}');
     } catch {
       return {};
     }
@@ -357,7 +358,7 @@ export default function Pinnwand() {
     setLastSeenComments(prev => {
       const next = { ...prev, [postId]: now };
       try {
-        localStorage.setItem('pinnwand_last_seen_comments', JSON.stringify(next));
+        localStorage.setItem(teamKey('pinnwand_last_seen_comments'), JSON.stringify(next));
       } catch {}
       return next;
     });

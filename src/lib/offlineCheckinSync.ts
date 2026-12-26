@@ -15,18 +15,19 @@ export async function flushPendingCheckins(): Promise<void> {
   if (queue.length === 0) return;
 
   for (const entry of queue) {
+    const team = entry.team || '1';
     try {
       const res = await fetch(`/api/public/events/${entry.eventId}/checkin`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Team': team },
         body: JSON.stringify({ token: entry.token }),
       });
       if (res.ok) {
         // Erfolgreich synchronisiert → aus der Queue.
-        removeCheckin(entry.eventId, entry.token);
-      } else if (res.status === 400) {
-        // Token abgelaufen/ungültig — wird nie erfolgreich werden → raus.
-        removeCheckin(entry.eventId, entry.token);
+        removeCheckin(entry.eventId, entry.token, team);
+      } else if (res.status === 400 || res.status === 404) {
+        // Token abgelaufen/ungültig oder Team weg — wird nie erfolgreich werden → raus.
+        removeCheckin(entry.eventId, entry.token, team);
       }
       // 401/403: nicht eingeloggt → Eintrag behalten, später erneut versuchen.
     } catch {

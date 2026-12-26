@@ -14,19 +14,25 @@
  *   401/403/5xx bleiben in der Queue und werden später erneut versucht.
  */
 
+import { readTeam } from './teamSelection';
+
 const QUEUE_KEY = 'club-hub-offline-writes-v1';
 
 /** window-Event, das nach einem erfolgreichen Sync gefeuert wird. */
 export const OFFLINE_WRITES_SYNCED_EVENT = 'jt-offline-writes-synced';
 
 export interface OfflineWrite {
-  /** Dedup-Schlüssel — pro id gewinnt der zuletzt eingereihte Eintrag. */
+  /** Dedup-Schlüssel — pro id (und Team) gewinnt der zuletzt eingereihte Eintrag. */
   id: string;
   /** Relativer API-Pfad, z. B. '/api/board/posts/3/comment'. */
   url: string;
   body: unknown;
   queuedAt: string;
+  /** Team, in dem geschrieben wurde (alte Einträge = Team 1). */
+  team?: string;
 }
+
+const teamOf = (write: { team?: string }): string => write.team || '1';
 
 export type SubmitResult =
   | { status: 'ok' }
@@ -56,17 +62,18 @@ export function getPendingWrites(): OfflineWrite[] {
 /** Reiht einen Write ein — ältere Einträge mit derselben id werden ersetzt. */
 export function enqueueWrite(write: OfflineWrite): void {
   try {
-    const queue = getPendingWrites().filter((w) => w.id !== write.id);
-    queue.push(write);
+    const withTeam: OfflineWrite = { ...write, team: write.team || readTeam() || '1' };
+    const queue = getPendingWrites().filter((w) => !(w.id === withTeam.id && teamOf(w) === teamOf(withTeam)));
+    queue.push(withTeam);
     localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
   } catch {
     // Speicher voll oder nicht verfügbar — Queue ist best-effort.
   }
 }
 
-export function removeWrite(id: string): void {
+export function removeWrite(id: string, team?: string): void {
   try {
-    const queue = getPendingWrites().filter((w) => w.id !== id);
+    const queue = getPendingWrites().filter((w) => !(w.id === id && (team === undefined || teamOf(w) === teamOf({ team }))));
     localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
   } catch {}
 }
@@ -79,8 +86,9 @@ export function removeWrite(id: string): void {
  * - Server-Fehler (z. B. Validierung) → `{ status: 'error', error }` (nicht queuen)
  */
 export async function submitWrite(write: OfflineWrite): Promise<SubmitResult> {
+  const team = write.team || readTeam() || '1';
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    enqueueWrite(write);
+    enqueueWrite({ ...write, team });
     return { status: 'queued' };
   }
 
@@ -88,7 +96,7 @@ export async function submitWrite(write: OfflineWrite): Promise<SubmitResult> {
     const res = await fetch(write.url, {
       method: 'POST',
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Team': team },
       body: JSON.stringify(write.body),
     });
     if (!res.ok) {
@@ -97,7 +105,7 @@ export async function submitWrite(write: OfflineWrite): Promise<SubmitResult> {
     }
     return { status: 'ok' };
   } catch {
-    enqueueWrite(write);
+    enqueueWrite({ ...write, team });
     return { status: 'queued' };
   }
 }
@@ -118,14 +126,14 @@ export async function flushPendingWrites(): Promise<number> {
       const res = await fetch(write.url, {
         method: 'POST',
         credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Team': teamOf(write) },
         body: JSON.stringify(write.body),
       });
       if (res.ok) {
-        removeWrite(write.id);
+        removeWrite(write.id, teamOf(write));
         synced += 1;
       } else if (res.status === 400 || res.status === 404) {
-        removeWrite(write.id);
+        removeWrite(write.id, teamOf(write));
       }
       // 401/403/5xx: Eintrag behalten, später erneut versuchen.
     } catch {

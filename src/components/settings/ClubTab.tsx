@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Check, Copy, Database, Link2, Plus, Trash2, UserPlus, X } from 'lucide-react';
+import { Check, Copy, Database, Link2, LogOut, Pencil, Plus, ShieldCheck, Trash2, UserPlus, X } from 'lucide-react';
 import Avatar from '../Avatar';
 import ConfirmModal from '../ConfirmModal';
 import Panel from '../ui/Panel';
@@ -9,8 +9,11 @@ import IconButton from '../ui/IconButton';
 import Sticker from '../ui/Sticker';
 import { Input, Select } from '../ui/Field';
 import Toggle from '../ui/Toggle';
+import Sheet from '../ui/Sheet';
+import EmptyState from '../ui/EmptyState';
 import EventTypesPanel from './EventTypesPanel';
 import { useAuth } from '../../contexts/AuthContext';
+import { clearTeam } from '../../lib/teamSelection.ts';
 
 /**
  * Reiter „Verein“ (nur Admins): alles, was für den ganzen Verein gilt –
@@ -22,10 +25,12 @@ export default function ClubTab() {
       <TeamNamePanel />
       <EventTypesPanel />
       <AdminsPanel />
+      <RolesPanel />
       <InvitesPanel />
       <LevelsPanel />
       <RemindersPanel />
       <BackupsPanel />
+      <TeamDangerPanel />
     </div>
   );
 }
@@ -285,6 +290,7 @@ function InvitesPanel() {
 
 /** Steht auf dem Einladungs-Link: „FC Musterstadt beitreten?“ */
 function TeamNamePanel() {
+  const { team } = useAuth();
   const [name, setName] = useState('');
   const [saved, setSaved] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -294,7 +300,7 @@ function TeamNamePanel() {
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => { if (d) { setName(d.team_name || ''); setSaved(d.team_name || ''); } })
       .catch((e) => console.warn('Fetch failed: /api/admin/system-settings', e));
-  }, []);
+  }, [team?.id]);
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -321,6 +327,330 @@ function TeamNamePanel() {
           placeholder="z. B. FC Musterstadt" hint="Steht auf euren Einladungs-Links." />
         <Button type="submit" block icon={Check} loading={saving} disabled={saved === null || name.trim() === saved}>Speichern</Button>
       </form>
+    </Panel>
+  );
+}
+
+interface RoleRow {
+  id: number;
+  name: string;
+  can_finance: boolean;
+  person_ids: number[];
+}
+
+const ROLE_PRESETS = [
+  { name: 'Trainer', can_finance: false },
+  { name: 'Co-Trainer', can_finance: false },
+  { name: 'Schatzmeister', can_finance: true },
+  { name: 'Jugendbetreuer', can_finance: false },
+  { name: 'Kapitän', can_finance: false },
+];
+
+/**
+ * Rollen (Trainer, Schatzmeister …) anlegen und pflegen. Zugeordnet werden
+ * sie in der Mitgliederliste; Rollen mit Kassenrecht dürfen Strafen vergeben
+ * und Beiträge verwalten (Satzung).
+ */
+function RolesPanel() {
+  const [roles, setRoles] = useState<RoleRow[] | null>(null);
+  const [editing, setEditing] = useState<RoleRow | 'new' | null>(null);
+  const [form, setForm] = useState({ name: '', can_finance: false });
+  const [saving, setSaving] = useState(false);
+  const [toDelete, setToDelete] = useState<RoleRow | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const load = () =>
+    adminFetch('/api/admin/team-roles')
+      .then((r) => (r && r.ok ? r.json() : []))
+      .then((d) => setRoles(Array.isArray(d) ? d : []))
+      .catch((e) => console.warn('Fetch failed: /api/admin/team-roles', e));
+
+  useEffect(() => { load(); }, []);
+
+  const openNew = () => {
+    setForm({ name: '', can_finance: false });
+    setEditing('new');
+  };
+
+  const openEdit = (role: RoleRow) => {
+    setForm({ name: role.name, can_finance: role.can_finance });
+    setEditing(role);
+  };
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editing || form.name.trim().length < 2) return;
+    setSaving(true);
+    try {
+      const body = { name: form.name.trim(), can_finance: form.can_finance };
+      const res =
+        editing === 'new'
+          ? await adminFetch('/api/admin/team-roles', { method: 'POST', ...jsonBody(body) })
+          : await adminFetch(`/api/admin/team-roles/${editing.id}`, { method: 'PUT', ...jsonBody(body) });
+      if (!res) return;
+      if (!res.ok) throw new Error(await errorText(res));
+      toast.success(editing === 'new' ? 'Rolle angelegt' : 'Rolle gespeichert');
+      setEditing(null);
+      await load();
+    } catch (err: any) {
+      toast.error(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const quickAdd = async (preset: { name: string; can_finance: boolean }) => {
+    try {
+      const res = await adminFetch('/api/admin/team-roles', { method: 'POST', ...jsonBody(preset) });
+      if (!res) return;
+      if (!res.ok) throw new Error(await errorText(res));
+      toast.success(`Rolle „${preset.name}“ angelegt`);
+      await load();
+    } catch (err: any) {
+      toast.error(err.message);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!toDelete) return;
+    setDeleting(true);
+    try {
+      const res = await adminFetch(`/api/admin/team-roles/${toDelete.id}`, { method: 'DELETE' });
+      if (!res) return;
+      if (!res.ok) throw new Error(await errorText(res));
+      toast.success('Rolle gelöscht');
+      setToDelete(null);
+      await load();
+    } catch (err: any) {
+      toast.error(err.message);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const missingPresets =
+    roles === null
+      ? []
+      : roles.length === 0
+        ? ROLE_PRESETS
+        : ROLE_PRESETS.filter((p) => !roles.some((r) => r.name.toLocaleLowerCase('de') === p.name.toLocaleLowerCase('de')));
+
+  return (
+    <Panel
+      label="Rollen"
+      action={
+        <Button variant="ghost" size="sm" icon={Plus} className="-mr-2" onClick={openNew}>
+          Neu
+        </Button>
+      }
+    >
+      <p className="mb-3 text-sm leading-relaxed text-text-muted">
+        Rollen wie Trainer oder Schatzmeister werden in der Mitgliederliste vergeben. Rollen mit Kassenrecht
+        dürfen Strafen vergeben und Beiträge verwalten.
+      </p>
+
+      {roles === null ? (
+        <p className="py-2 text-sm text-text-dim">Wird geladen …</p>
+      ) : roles.length === 0 ? (
+        <EmptyState
+          compact
+          icon={ShieldCheck}
+          title="Noch keine Rollen"
+          hint="Starte mit einer Vorlage oder lege eine eigene Rolle an."
+        />
+      ) : (
+        <ul className="divide-y divide-border">
+          {roles.map((role) => (
+            <li key={role.id} className="flex items-center gap-2 py-2">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-semibold text-sm text-text">{role.name}</span>
+                  {role.can_finance && <Sticker tone="info">Kasse</Sticker>}
+                </div>
+                <p className="text-xs text-text-dim">
+                  {role.person_ids.length === 0
+                    ? 'Niemand zugeordnet'
+                    : `${role.person_ids.length} ${role.person_ids.length === 1 ? 'Mitglied' : 'Mitglieder'}`}
+                </p>
+              </div>
+              <IconButton icon={Pencil} label={`Rolle „${role.name}“ bearbeiten`} onClick={() => openEdit(role)} />
+              <IconButton icon={Trash2} label={`Rolle „${role.name}“ löschen`} variant="danger" onClick={() => setToDelete(role)} />
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {missingPresets.length > 0 && (
+        <div className="mt-4 border-t border-border pt-3">
+          <p className="bc-label bc-label--plain mb-2">Vorlagen</p>
+          <div className="flex flex-wrap gap-2">
+            {missingPresets.map((p) => (
+              <Button key={p.name} variant="secondary" size="sm" icon={Plus} onClick={() => void quickAdd(p)}>
+                {p.name}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <Sheet
+        isOpen={editing !== null}
+        onClose={() => !saving && setEditing(null)}
+        lockClose={saving}
+        desktopCenter
+        title={editing === 'new' ? 'Neue Rolle' : 'Rolle bearbeiten'}
+      >
+        <form onSubmit={save} className="space-y-4 pb-1">
+          <Input
+            id="role-name"
+            label="Name"
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
+            placeholder="z. B. Trainer"
+            minLength={2}
+            maxLength={30}
+            required
+          />
+          <Toggle
+            checked={form.can_finance}
+            onChange={(v) => setForm({ ...form, can_finance: v })}
+            label="Kassenrecht"
+            description="Darf in der Satzung Strafen vergeben, als bezahlt markieren und Beiträge verwalten."
+          />
+          <div className="grid grid-cols-[1fr_2fr] gap-2 pt-1">
+            <Button variant="secondary" onClick={() => setEditing(null)} disabled={saving}>
+              Abbrechen
+            </Button>
+            <Button type="submit" icon={Check} loading={saving} disabled={form.name.trim().length < 2}>
+              Speichern
+            </Button>
+          </div>
+        </form>
+      </Sheet>
+
+      <ConfirmModal
+        isOpen={toDelete !== null}
+        title="Rolle löschen?"
+        message={`Die Rolle „${toDelete?.name ?? ''}“ wird gelöscht${toDelete && toDelete.person_ids.length > 0 ? ' und allen Mitgliedern entzogen' : ''}. Bereits vergebene Strafen bleiben unverändert.`}
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setToDelete(null)}
+        pending={deleting}
+      />
+    </Panel>
+  );
+}
+
+/** Team verlassen oder (außer dem ersten Team) endgültig löschen. */
+function TeamDangerPanel() {
+  const { team } = useAuth();
+  const [leaveOpen, setLeaveOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [typedName, setTypedName] = useState('');
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  const leave = async () => {
+    setLeaving(true);
+    try {
+      const res = await fetch('/api/public/teams/leave', { method: 'POST', credentials: 'include' });
+      if (!res.ok) throw new Error(await errorText(res));
+      clearTeam();
+      window.location.assign('/');
+    } catch (err: any) {
+      toast.error(err.message || 'Team konnte nicht verlassen werden');
+      setLeaving(false);
+      setLeaveOpen(false);
+    }
+  };
+
+  const deleteTeam = async () => {
+    setDeleting(true);
+    try {
+      const res = await fetch('/api/public/teams/current', {
+        method: 'DELETE',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: typedName.trim() }),
+      });
+      if (!res.ok) throw new Error(await errorText(res));
+      clearTeam();
+      window.location.assign('/');
+    } catch (err: any) {
+      toast.error(err.message || 'Team konnte nicht gelöscht werden');
+      setDeleting(false);
+      setDeleteOpen(false);
+    }
+  };
+
+  if (!team) return null;
+  const isDefaultTeam = team.id === '1';
+  const nameMatches =
+    !!team.name && typedName.trim().toLocaleLowerCase('de') === team.name.toLocaleLowerCase('de');
+
+  return (
+    <Panel label="Team">
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-text">Team verlassen</p>
+            <p className="text-sm text-text-muted">
+              Du verlierst den Zugang zu „{team.name || 'diesem Team'}“. Dein Konto bleibt bestehen.
+            </p>
+          </div>
+          <Button variant="secondary" size="sm" icon={LogOut} onClick={() => setLeaveOpen(true)}>
+            Verlassen
+          </Button>
+        </div>
+
+        {!isDefaultTeam && (
+          <div className="space-y-3 border-t border-border pt-4">
+            <div>
+              <p className="text-sm font-semibold text-danger">Team endgültig löschen</p>
+              <p className="text-sm text-text-muted">
+                Alle Termine, Mitglieder, Beiträge und Strafen dieses Teams werden gelöscht. Das lässt sich nicht
+                rückgängig machen. Zur Bestätigung den Teamnamen genau eintippen.
+              </p>
+            </div>
+            <Input
+              id="delete-team-name"
+              label={`Teamname (${team.name})`}
+              autoComplete="off"
+              value={typedName}
+              onChange={(e) => setTypedName(e.target.value)}
+            />
+            <Button
+              variant="danger"
+              block
+              icon={Trash2}
+              disabled={!nameMatches}
+              onClick={() => setDeleteOpen(true)}
+            >
+              Team löschen
+            </Button>
+          </div>
+        )}
+      </div>
+
+      <ConfirmModal
+        isOpen={leaveOpen}
+        title="Team verlassen?"
+        message={`Du verlierst den Zugang zu „${team.name || 'diesem Team'}“. Du kannst später mit einem Einladungs-Code wieder beitreten.`}
+        confirmLabel="Verlassen"
+        tone="accent"
+        onConfirm={() => void leave()}
+        onCancel={() => setLeaveOpen(false)}
+        pending={leaving}
+      />
+
+      <ConfirmModal
+        isOpen={deleteOpen}
+        title="Team endgültig löschen?"
+        message={`„${team.name}“ wird mit allen Daten gelöscht – für alle Mitglieder. Das lässt sich nicht rückgängig machen.`}
+        confirmLabel="Endgültig löschen"
+        onConfirm={() => void deleteTeam()}
+        onCancel={() => setDeleteOpen(false)}
+        pending={deleting}
+      />
     </Panel>
   );
 }

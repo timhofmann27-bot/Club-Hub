@@ -25,6 +25,7 @@ function createDatabase() {
       id INTEGER PRIMARY KEY,
       name TEXT NOT NULL,
       password_hash TEXT,
+      has_account INTEGER AS (password_hash IS NOT NULL),
       google_id TEXT
     );
     CREATE TABLE push_subscriptions (

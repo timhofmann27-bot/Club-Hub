@@ -7,6 +7,7 @@ import { EventTypePicker, saveEventTypes } from '../settings/EventTypesPanel';
 import { EVENT_TYPE_PRESETS, presetTypes, type EventTypeDef } from '../../lib/eventTypes';
 import { useEventTypes, useEventTypesLoaded } from '../../lib/eventTypeStore';
 import { safeGetItem, safeSetItem } from '../../lib/storage';
+import { teamKey } from '../../lib/teamSelection';
 
 const LATER_KEY = 'club-hub-setup-later';
 
@@ -18,12 +19,12 @@ const LATER_KEY = 'club-hub-setup-later';
 export default function ClubSetupSheet() {
   const { configured } = useEventTypes();
   const loaded = useEventTypesLoaded();
-  const [dismissed, setDismissed] = useState(() => safeGetItem(LATER_KEY) === '1');
+  const [dismissed, setDismissed] = useState(() => safeGetItem(teamKey(LATER_KEY)) === '1');
   const [types, setTypes] = useState<EventTypeDef[] | null>(null);
   const [saving, setSaving] = useState(false);
 
   const later = () => {
-    safeSetItem(LATER_KEY, '1');
+    safeSetItem(teamKey(LATER_KEY), '1');
     setDismissed(true);
     toast('Du findest die Vorlagen unter Einstellungen → Verein.');
   };

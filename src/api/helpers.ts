@@ -1,7 +1,8 @@
 import { Router } from 'express';
-import { db, encrypt, decrypt } from '../db/index.ts';
-import { teamContext } from '../db/teams.ts';
-import { JWT_SECRET } from './session.ts';
+import { db, encrypt, decrypt, getTeamDb } from '../db/index.ts';
+import { contextTeamId, DEFAULT_TEAM_ID } from '../db/teams.ts';
+import { getAccountsDb } from '../db/accounts.ts';
+import { JWT_SECRET, teamContext } from './session.ts';
 export { db, encrypt, decrypt };
 import { SPORT_TYPE_KEYS } from '../lib/eventTypes.ts';
 import { readEventTypes } from '../services/eventTypeService.ts';
@@ -15,7 +16,7 @@ export const apiRouter = Router();
 // Zuerst das Team festlegen: Alles danach greift über `db` darauf zu.
 apiRouter.use(teamContext);
 
-export { JWT_SECRET, isProd, requireAccount, requireAuth, requirePersonAuth, requireFullAdmin, resolveSession, issueSession, clearSessionCookies, revokeRequestTokens } from './session.ts';
+export { JWT_SECRET, isProd, requireAccount, requireAuth, requirePersonAuth, requireFinance, requireFullAdmin, resolveSession, issueSession, clearSessionCookies, revokeRequestTokens } from './session.ts';
 
 // Request ID middleware for tracing
 apiRouter.use((req: any, res: any, next: any) => {
@@ -55,7 +56,8 @@ apiRouter.use((req: any, res: any, next: any) => {
 });
 
 export function logAudit(userType: string | null, userId: number | null, action: string, details: object, ipAddress: string | undefined) {
-  db.prepare('INSERT INTO audit_log (user_type, user_id, action, details, ip_address) VALUES (?, ?, ?, ?, ?)')
+  // Ohne Team (z. B. unbekannter Anmeldename) ins Protokoll des Betreibers.
+  (contextTeamId() ? db : getAccountsDb()).prepare('INSERT INTO audit_log (user_type, user_id, action, details, ip_address) VALUES (?, ?, ?, ?, ?)')
     .run(userType, userId, action, JSON.stringify(details), ipAddress || null);
 }
 
@@ -133,7 +135,7 @@ apiRouter.get('/health/ready', (req, res) => {
   // Readiness check - verifies all dependencies
   try {
     // Check database connection
-    db.prepare('SELECT 1').get();
+    getTeamDb(DEFAULT_TEAM_ID).prepare('SELECT 1').get();
 
     res.json({
       status: 'ready',
@@ -163,13 +165,11 @@ apiRouter.get('/health/live', (req, res) => {
 });
 
 /**
- * Hat die Person ein App-Konto (Passwort, Google-Login oder verknüpfter
- * Admin)? Nur solche Personen können eingeladen werden und antworten –
+ * Hat die Person ein App-Konto? Nur solche Personen können eingeladen werden und antworten –
  * öffentliche Einladungslinks gibt es nicht mehr. SQL-Ausdruck erwartet den
  * Alias `p` für persons.
  */
-export const HAS_APP_ACCOUNT_SQL =
-  '(p.password_hash IS NOT NULL OR p.google_id IS NOT NULL OR EXISTS (SELECT 1 FROM admin_users a WHERE a.person_id = p.id))';
+export const HAS_APP_ACCOUNT_SQL = 'p.has_account = 1';
 
 export function personHasAppAccount(personId: number): boolean {
   return !!db.prepare(`SELECT 1 FROM persons p WHERE p.id = ? AND ${HAS_APP_ACCOUNT_SQL}`).get(personId);
@@ -430,3 +430,9 @@ export async function geocodeLocation(location: string): Promise<{ lat: number; 
   GEO_CACHE.set(location, result);
   return result;
 }
+
+/** Bilder lädt der Browser ohne eigene Kopfzeilen; das Team steht deshalb in der Adresse. */
+export const withTeam = (url: string): string => {
+  const team = contextTeamId();
+  return team && team !== DEFAULT_TEAM_ID ? `${url}?team=${team}` : url;
+};

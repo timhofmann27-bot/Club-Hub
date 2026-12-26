@@ -6,6 +6,8 @@
  * Duplikate werden über den HMAC-Token + eventId verhindert.
  */
 
+import { readTeam } from './teamSelection';
+
 const QUEUE_KEY = 'club-hub-checkin-queue-v1';
 
 export interface PendingCheckin {
@@ -13,7 +15,11 @@ export interface PendingCheckin {
   token: string;
   queuedAt: string;
   eventTitle?: string;
+  /** Team des Check-ins (alte Einträge = Team 1). */
+  team?: string;
 }
+
+const teamOf = (entry: { team?: string }): string => entry.team || '1';
 
 export function getPendingCheckins(): PendingCheckin[] {
   try {
@@ -26,22 +32,23 @@ export function getPendingCheckins(): PendingCheckin[] {
   }
 }
 
-/** Reiht einen Check-in ein — Duplikate (Token + eventId) werden ignoriert. */
+/** Reiht einen Check-in ein — Duplikate (Token + eventId + Team) werden ignoriert. */
 export function enqueueCheckin(entry: PendingCheckin): void {
   try {
+    const withTeam: PendingCheckin = { ...entry, team: entry.team || readTeam() || '1' };
     const queue = getPendingCheckins();
-    if (queue.some((q) => q.eventId === entry.eventId && q.token === entry.token)) return;
-    queue.push(entry);
+    if (queue.some((q) => q.eventId === withTeam.eventId && q.token === withTeam.token && teamOf(q) === teamOf(withTeam))) return;
+    queue.push(withTeam);
     localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
   } catch {
     // Speicher voll oder nicht verfügbar — Queue ist best-effort.
   }
 }
 
-export function removeCheckin(eventId: number, token: string): void {
+export function removeCheckin(eventId: number, token: string, team?: string): void {
   try {
     const queue = getPendingCheckins().filter(
-      (q) => !(q.eventId === eventId && q.token === token)
+      (q) => !(q.eventId === eventId && q.token === token && (team === undefined || teamOf(q) === teamOf({ team })))
     );
     localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
   } catch {}
@@ -61,8 +68,9 @@ export type CheckinResult =
  * `{ ok: false, error }` und die Seite zeigt den Fehler an.
  */
 export async function submitCheckin(eventId: number, token: string): Promise<CheckinResult> {
+  const team = readTeam() || '1';
   const enqueue = (): CheckinResult => {
-    enqueueCheckin({ eventId, token, queuedAt: new Date().toISOString() });
+    enqueueCheckin({ eventId, token, queuedAt: new Date().toISOString(), team });
     return { ok: false, queued: true };
   };
 
@@ -72,7 +80,7 @@ export async function submitCheckin(eventId: number, token: string): Promise<Che
   try {
     res = await fetch(`/api/public/events/${eventId}/checkin`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Team': team },
       body: JSON.stringify({ token }),
     });
   } catch {

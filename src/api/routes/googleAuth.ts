@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { encrypt, decrypt } from '../../db/index.ts';
+import { contextTeamId } from '../../db/teams.ts';
 import { JWT_SECRET, isProd, logAudit, registrationLimiter, requirePersonAuth } from '../helpers.ts';
 import { completeLogin } from './auth.ts';
 import { findAccountByGoogleId, getAccount, personOfAccount, setGoogle } from '../../services/accountService.ts';
@@ -68,7 +69,7 @@ function linkAccount(req: any, accountId: number, identity: GoogleIdentity): str
   if (owner && owner.id !== accountId) return 'vergeben';
   if (!getAccount(accountId)) return 'fehler';
   setGoogle(accountId, { id: identity.sub, email: identity.email ? encrypt(identity.email) : null });
-  logAudit('person', personOfAccount(accountId), 'GOOGLE_LINKED', {}, req.ip);
+  logAudit('person', contextTeamId() ? personOfAccount(accountId) : null, 'GOOGLE_LINKED', {}, req.ip);
   return 'verknuepft';
 }
 

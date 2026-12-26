@@ -87,6 +87,9 @@ export function deletePersonAccount(db: Database.Database, personId: number): De
       'DELETE FROM shop_trades WHERE from_person_id = ? OR to_person_id = ?',
       'DELETE FROM strikes WHERE person_id = ?',
       'DELETE FROM penalties WHERE person_id = ?',
+      // Bezahltes bleibt ohne Namen stehen, sonst stimmt die Kasse nicht mehr.
+      "DELETE FROM due_payments WHERE person_id = ? AND status != 'paid'",
+      'DELETE FROM person_roles WHERE person_id = ?',
       'DELETE FROM event_ratings WHERE person_id = ?',
       'DELETE FROM event_suggestions WHERE creator_person_id = ?',
       'DELETE FROM person_group_memberships WHERE person_id = ?',

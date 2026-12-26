@@ -3,7 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
 import { canonicalizeLoginIdentifier } from '../lib/authIdentifiers.ts';
-import { importTeamAccounts } from './accounts.ts';
+import { importTeamAccounts, markAccounts } from './accounts.ts';
 import { initSchema } from './schema.ts';
 import { assertTeamId, currentTeamId, DEFAULT_TEAM_ID, listTeamIds, teamDir, type TeamId } from './teams.ts';
 
@@ -109,14 +109,48 @@ export function decrypt(text: string | null | undefined): string {
 
 const open = new Map<TeamId, Database.Database>();
 
-/** Datenbank eines Teams; beim ersten Zugriff geöffnet und migriert. */
+/** Datenbank eines Teams; beim ersten Zugriff geöffnet und migriert. Legt nie ein Team an. */
 export function getTeamDb(id: TeamId): Database.Database {
   const existing = open.get(assertTeamId(id));
   if (existing?.open) return existing;
+  // Sonst entstünde ein gelöschtes Team durch eine späte Anfrage leer neu.
+  if (id !== DEFAULT_TEAM_ID && !fs.existsSync(path.join(teamDir(id), 'data.db'))) throw new Error('Team nicht gefunden');
   const database = openTeamDatabase(id);
   open.set(id, database);
   return database;
 }
+
+/** Legt Ordner und leere Datenbank für ein neues Team an. */
+export function createTeamDb(id: TeamId): Database.Database {
+  if (id === DEFAULT_TEAM_ID || fs.existsSync(teamDir(id))) throw new Error('Team gibt es schon');
+  const database = openTeamDatabase(id);
+  open.set(id, database);
+  return database;
+}
+
+export function closeTeamDb(id: TeamId): void {
+  open.get(id)?.close();
+  open.delete(id);
+}
+
+/**
+ * Sucht das Team zu einem zufälligen Schlüssel (Einladungs-Code, Kalender-Abo,
+ * Gast-Link). `sql` prüft genau einen Wert.
+ */
+export function findTeamWith(sql: string, value: string): TeamId | null {
+  // ponytail: fragt jedes Team; ab einigen hundert Teams Index in accounts.db anlegen.
+  return listTeamIds().find((id) => {
+    try {
+      return !!getTeamDb(id).prepare(sql).get(value);
+    } catch (err) {
+      console.error(`[DB] Team ${id} nicht lesbar:`, err);
+      return false;
+    }
+  }) ?? null;
+}
+
+export const teamName = (id: TeamId): string | null =>
+  (getTeamDb(id).prepare("SELECT value FROM system_settings WHERE key = 'team_name'").pluck().get() as string | undefined)?.trim() || null;
 
 /** Beim Serverstart: Migrationen laufen, bevor die erste Anfrage kommt. */
 export function openAllTeams(): void {
@@ -174,7 +208,8 @@ function openTeamDatabase(id: TeamId): Database.Database {
 
     decryptOnRead(db);
     initSchema(db, { seedAdmin: id === DEFAULT_TEAM_ID });
-    importTeamAccounts(db, id);
+    if (id === DEFAULT_TEAM_ID) importTeamAccounts(db, id);
+    else markAccounts(db, id);
     return db;
   } catch (err) {
     db.close();

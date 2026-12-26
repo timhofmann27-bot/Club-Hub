@@ -1,10 +1,11 @@
 import { useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { LogOut, X } from 'lucide-react';
+import { Check, LogOut, Plus, UserPlus, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { cn } from '../lib/utils';
 import { isNavActive, navSections } from '../lib/navigation.ts';
+import { storeTeam } from '../lib/teamSelection.ts';
 
 interface SwipeSidebarProps {
   isOpen: boolean;
@@ -16,7 +17,7 @@ interface SwipeSidebarProps {
  * Bereiche als Mikro-Label-Sektionen, aktiver Eintrag mit Akzentbalken.
  */
 export function SwipeSidebar({ isOpen, onClose }: SwipeSidebarProps) {
-  const { isAdmin, currentUser, logout } = useAuth();
+  const { isAdmin, currentUser, logout, team, teams, canCreateTeam } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -24,6 +25,18 @@ export function SwipeSidebar({ isOpen, onClose }: SwipeSidebarProps) {
     await logout();
     onClose();
     navigate('/login');
+  };
+
+  // Teamwechsel lädt die App neu: alle Caches, Offline-Warteschlangen und
+  // Seiteninhalte hängen am Team (src/lib/teamSelection.ts).
+  const switchTeam = (id: string) => {
+    if (id === team?.id) {
+      onClose();
+      return;
+    }
+    storeTeam(id);
+    onClose();
+    window.location.assign('/');
   };
 
   useEffect(() => {
@@ -98,6 +111,59 @@ export function SwipeSidebar({ isOpen, onClose }: SwipeSidebarProps) {
             </div>
 
             <div className="hide-scrollbar flex-1 space-y-6 overflow-y-auto px-3 py-5">
+              <div>
+                <p className="bc-label mb-2 px-2">Team</p>
+                <div className="rounded-md border border-border bg-surface-elevated/70 p-2">
+                  <p className="truncate px-1 pb-1 text-sm font-bold text-text">{team?.name || 'Mein Team'}</p>
+                  {teams.length > 1 && (
+                    <ul className="mb-1 space-y-0.5">
+                      {teams.map((t) => {
+                        const active = t.id === team?.id;
+                        return (
+                          <li key={t.id}>
+                            <button
+                              type="button"
+                              onClick={() => switchTeam(t.id)}
+                              aria-current={active ? 'true' : undefined}
+                              className={cn(
+                                'flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-left text-sm font-semibold transition-colors',
+                                active ? 'bg-accent-muted text-accent' : 'text-text-muted hover:bg-surface-elevated hover:text-text',
+                              )}
+                            >
+                              <span className="min-w-0 flex-1 truncate">{t.name || `Team ${t.id}`}</span>
+                              <span className="shrink-0 font-display text-micro font-bold uppercase tracking-[0.08em] text-text-dim">
+                                {t.role === 'admin' ? 'Admin' : 'Mitglied'}
+                              </span>
+                              {active && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                  <div className={cn('grid gap-0.5', teams.length > 1 && 'border-t border-border pt-1')}>
+                    <Link
+                      to="/beitreten"
+                      onClick={onClose}
+                      className="flex min-h-11 items-center gap-2 rounded-md px-2 text-sm font-semibold text-text-muted transition-colors hover:bg-surface-elevated hover:text-text"
+                    >
+                      <UserPlus className="h-4 w-4 shrink-0 text-text-dim" aria-hidden="true" />
+                      Team beitreten
+                    </Link>
+                    {canCreateTeam && (
+                      <Link
+                        to="/team-gruenden"
+                        onClick={onClose}
+                        className="flex min-h-11 items-center gap-2 rounded-md px-2 text-sm font-semibold text-text-muted transition-colors hover:bg-surface-elevated hover:text-text"
+                      >
+                        <Plus className="h-4 w-4 shrink-0 text-text-dim" aria-hidden="true" />
+                        Team gründen
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              </div>
+
               {sections.map((section) => (
                 <div key={section.title}>
                   <p className="bc-label mb-2 px-2">{section.title}</p>

@@ -1,9 +1,10 @@
 import { Router } from 'express';
 import type { SafeParseReturnType } from 'zod';
 import { getAccountsDb, isLoginNameFree } from '../../db/accounts.ts';
+import { outsideTeam, runInTeam } from '../../db/teams.ts';
 import { createAccount, LoginNameTakenError, type Credentials } from '../../services/accountService.ts';
 import {
-  approveJoinRequest, joinTeam, listJoinRequests, previewInvite, rejectJoinRequest, RegistrationError, type JoinResult,
+  approveJoinRequest, inInvitedTeam, joinTeam, listJoinRequests, previewInvite, rejectJoinRequest, RegistrationError, type JoinResult,
 } from '../../services/registrationService.ts';
 import { issueSession, logAudit, requireAccount, requireAuth, requireFullAdmin } from '../helpers.ts';
 import { joinTeamSchema } from '../schemas.ts';
@@ -37,15 +38,16 @@ export async function register(
   try {
     // Erst prüfen, dann hashen: Für ungültige Angaben keine teure bcrypt-Runde.
     if (!isLoginNameFree(username)) throw new LoginNameTakenError();
-    if (code) previewInvite(code);
+    if (code) inInvitedTeam(code, () => previewInvite(code));
     const secret = await credentials(parsed.data);
     const { accountId, joined } = getAccountsDb().transaction(() => {
       const id = createAccount(username, name || null, secret);
-      return { accountId: id, joined: code ? joinTeam(id, code, name) : null };
+      return { accountId: id, joined: code ? inInvitedTeam(code, () => joinTeam(id, code, name)) : null };
     })();
     issueSession(res, accountId);
-    logAudit('person', joined?.personId ?? null, 'REGISTERED', { method }, req.ip);
-    if (joined) announce(req, joined);
+    const audit = () => logAudit('person', joined?.personId ?? null, 'REGISTERED', { method }, req.ip);
+    if (joined) runInTeam(joined.teamId, () => { audit(); announce(req, joined); });
+    else outsideTeam(audit);
     res.json({ success: true, status: joined?.status ?? 'account' });
   } catch (e) {
     sendError(res, e);
@@ -58,7 +60,7 @@ export const joinRouter = Router();
 joinRouter.get('/:code', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   try {
-    res.json(previewInvite(req.params.code));
+    res.json(inInvitedTeam(req.params.code, () => previewInvite(req.params.code)));
   } catch (e) {
     sendError(res, e);
   }
@@ -68,9 +70,13 @@ joinRouter.post('/', requireAccount, (req: any, res) => {
   const parsed = joinTeamSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Ungültige Eingabedaten' });
   try {
-    const result = joinTeam(req.account.id, parsed.data.code, parsed.data.name);
-    announce(req, result);
-    res.json({ status: result.status });
+    const { code, name } = parsed.data;
+    const result = inInvitedTeam(code, () => {
+      const joined = joinTeam(req.account.id, code, name);
+      announce(req, joined);
+      return joined;
+    });
+    res.json({ status: result.status, team: result.teamId });
   } catch (e) {
     sendError(res, e);
   }

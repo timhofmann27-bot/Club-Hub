@@ -6,6 +6,7 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { openAllTeams } from './src/db/index.ts';
 import { forEachTeam } from './src/db/teams.ts';
+import { purgeDeletedTeams } from './src/services/teamService.ts';
 import { apiRouter } from './src/api/index.ts';
 import { PERMISSIONS_POLICY } from './src/api/permissionsPolicy.ts';
 import { checkAndSendDeadlineReminders } from './src/services/reminderService.ts';
@@ -187,6 +188,11 @@ async function startServer() {
       await forEachTeam('Reminder', checkAndSendDeadlineReminders);
       await forEachTeam('Digest', () => checkAndSendDailyDigest());
       await forEachTeam('InvitationSteps', () => checkAndSendScheduledInvitationSteps());
+      try {
+        purgeDeletedTeams();
+      } catch (err) {
+        console.error('[Teams] Aufräumen fehlgeschlagen:', err);
+      }
     };
     runReminders(); // run once on startup to catch any missed windows
     setInterval(runReminders, INTERVAL_MS);

@@ -33,6 +33,12 @@ export function currentTeamId(): TeamId {
   return id;
 }
 
+/** Wie currentTeamId, aber ohne Fehler: null, wenn die Anfrage zu keinem Team gehört. */
+export const contextTeamId = (): TeamId | null => context.getStore() ?? null;
+
+/** Führt `fn` ohne Team aus, auch wenn die Anfrage schon eines hat. */
+export const outsideTeam = <T>(fn: () => T): T => context.exit(fn);
+
 export function teamDir(id: TeamId): string {
   return assertTeamId(id) === DEFAULT_TEAM_ID ? dataDir : path.join(teamsDir, id);
 }
@@ -68,13 +74,4 @@ export async function forEachTeam(label: string, job: () => unknown): Promise<vo
       console.error(`[${label}] Team ${id}:`, err);
     }
   }
-}
-
-/**
- * Express: legt das Team der Anfrage fest. Noch gibt es nur eines. Ein vom
- * Browser genanntes Team darf hier erst gelten, wenn die Mitgliedschaft
- * geprüft wird (Etappe 2).
- */
-export function teamContext(_req: unknown, _res: unknown, next: () => void): void {
-  runInTeam(DEFAULT_TEAM_ID, next);
 }

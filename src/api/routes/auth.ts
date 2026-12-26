@@ -4,29 +4,43 @@ import jwt from 'jsonwebtoken';
 import QRCode from 'qrcode';
 import { generateRegistrationOptions, verifyRegistrationResponse, generateAuthenticationOptions, verifyAuthenticationResponse } from '@simplewebauthn/server';
 import bcrypt from '../bcryptCompat.ts';
-import { db } from '../../db/index.ts';
+import { db, teamName } from '../../db/index.ts';
+import { contextTeamId, currentTeamId, outsideTeam, runInTeam } from '../../db/teams.ts';
 import { getAccountsDb } from '../../db/accounts.ts';
 import { getWebAuthnContext, getPlatformAuthenticatorSelection } from '../../lib/webauthnServer.ts';
 import { JWT_SECRET, clearSessionCookies, generateSecretBase32, isSuspiciousIP, issueSession, logAudit, loginLimiter, requireAccount, requireAuth, resolveSession, revokeRequestTokens, verifyTOTP, webAuthnOptionsLimiter } from '../helpers.ts';
 import { accountSettingsSchema, loginSchema } from '../schemas.ts';
 import { buildLoginRateLimitKey, buildTwoFactorRateLimitKey, normalizeLoginIdentifier } from '../../lib/authIdentifiers.ts';
 import {
-  LoginNameTakenError, changeLoginName, deleteTeamlessAccount, findAccountForLogin, getAccount, isLocked, isMemberNameFree, passwordMatches,
-  personOfAccount, registerFailedLogin, resetFailedLogins, setPassword, setTotpSecret, type Account,
+  LoginNameTakenError, changeLoginName, deleteTeamlessAccount, findAccountForLogin, getAccount, isLocked, isMemberNameFree, isTeamAdmin, membershipsOf,
+  passwordMatches, personOfAccount, registerFailedLogin, resetFailedLogins, setPassword, setTotpSecret, type Account,
 } from '../../services/accountService.ts';
 
 import { createInviteCode, joinRequestStatus } from '../../services/registrationService.ts';
+import { mayCreateTeam } from '../../services/teamService.ts';
 
 export const authRouter = Router();
 
 const genericLoginError = 'Ungültige Anmeldedaten oder Account gesperrt.';
 
-/** Wer das Konto in diesem Team ist – fürs Audit-Log (wie bisher: Admin-ID bzw. Personen-ID). */
+/**
+ * Anmelden gehört zum Konto, nicht zum Team im alten Cookie: protokolliert wird
+ * im ersten Team des Kontos, ohne Team beim Betreiber.
+ */
+function atHome<T>(account: Account | undefined, fn: () => T): T {
+  const [home] = account ? membershipsOf(account.id) : [];
+  return home ? runInTeam(home.teamId, fn) : outsideTeam(fn);
+}
+
+/** Wer das Konto im aktuellen Team ist – fürs Audit-Log (Admin-ID bzw. Personen-ID). */
 function auditIdentity(account: Account | undefined): ['admin' | 'person', number | null] {
-  const personId = account ? personOfAccount(account.id) : null;
+  const personId = account && contextTeamId() ? personOfAccount(account.id) : null;
   const admin = personId ? db.prepare('SELECT id FROM admin_users WHERE person_id = ?').get(personId) as { id: number } | undefined : undefined;
   return admin ? ['admin', admin.id] : ['person', personId];
 }
+
+const auditLogin = (account: Account | undefined, action: string, details: object, ip: string | undefined) =>
+  atHome(account, () => logAudit(...auditIdentity(account), action, details, ip));
 
 /** Admins über eine Anmeldung aus einem neuen Netz informieren. */
 function warnAboutNewIp(adminId: number, username: string, ip: string | undefined): void {
@@ -45,9 +59,11 @@ function warnAboutNewIp(adminId: number, username: string, ip: string | undefine
 /** Anmeldung abschließen: Fehlversuche zurücksetzen, protokollieren, Sitzung ausstellen. */
 export function completeLogin(req: any, res: any, account: Account, method: 'password' | 'webauthn' | 'google') {
   resetFailedLogins(account.id);
-  const [type, id] = auditIdentity(account);
-  if (type === 'admin' && id) warnAboutNewIp(id, account.username, req.ip);
-  logAudit(type, id, 'LOGIN_SUCCESS', { method }, req.ip);
+  atHome(account, () => {
+    const [type, id] = auditIdentity(account);
+    if (type === 'admin' && id) warnAboutNewIp(id, account.username, req.ip);
+    logAudit(type, id, 'LOGIN_SUCCESS', { method }, req.ip);
+  });
   return issueSession(res, account.id);
 }
 
@@ -58,9 +74,8 @@ export async function handleLogin(req: any, res: any) {
   const { username, password } = parsed.data;
   try {
     const account = findAccountForLogin(username);
-    const [type, id] = auditIdentity(account);
     const fail = (reason: string) => {
-      logAudit(type, id, 'LOGIN_FAILED', { reason, ...(account ? {} : { username }) }, req.ip);
+      auditLogin(account, 'LOGIN_FAILED', { reason, ...(account ? {} : { username }) }, req.ip);
       return res.status(401).json({ error: genericLoginError });
     };
     const matches = await passwordMatches(account, password);
@@ -97,14 +112,13 @@ authRouter.post('/login/2fa', loginLimiter, (req, res) => {
   }
   const account = getAccount(accountId);
   if (!account?.totp_secret) return res.status(401).json({ error: 'Ungültige Anmeldedaten.' });
-  const [type, id] = auditIdentity(account);
   if (isLocked(account)) {
-    logAudit(type, id, 'LOGIN_FAILED', { reason: 'account_locked_2fa' }, req.ip);
+    auditLogin(account, 'LOGIN_FAILED', { reason: 'account_locked_2fa' }, req.ip);
     return res.status(429).json({ error: 'Account ist gesperrt.' });
   }
   if (!verifyTOTP(code, account.totp_secret)) {
     const locked = registerFailedLogin(account);
-    logAudit(type, id, 'LOGIN_FAILED', { reason: locked ? 'account_locked_after_2fa_attempts' : 'invalid_2fa_code' }, req.ip);
+    auditLogin(account, 'LOGIN_FAILED', { reason: locked ? 'account_locked_after_2fa_attempts' : 'invalid_2fa_code' }, req.ip);
     return locked
       ? res.status(429).json({ error: 'Ungültiger Code. Account gesperrt.' })
       : res.status(401).json({ error: 'Ungültiger Authentifizierungscode.' });
@@ -273,6 +287,9 @@ export function handleLogout(req: any, res: any) {
 }
 authRouter.post('/logout', handleLogout);
 
+const teamsOf = (accountId: number) => membershipsOf(accountId)
+  .map((m) => ({ id: m.teamId, name: teamName(m.teamId), role: isTeamAdmin(m) ? 'admin' : 'member' }));
+
 authRouter.get('/check', (req: any, res, next) => {
   if (resolveSession(req)) return next();
   // Angemeldet, aber in keinem Team: Die App zeigt „Team beitreten“.
@@ -285,6 +302,7 @@ authRouter.get('/check', (req: any, res, next) => {
         name: account.display_name || account.username,
         hasPassword: !!account.password_hash,
         joinRequest: joinRequestStatus(account.id),
+        mayCreateTeam: mayCreateTeam(account.id),
       },
     });
   });
@@ -300,7 +318,11 @@ authRouter.get('/check', (req: any, res, next) => {
       avatar_url: admin?.avatar_url || person?.avatar_url || null,
       equipped_theme: person?.equipped_theme || null,
       sync_token: person?.sync_token || null,
+      can_finance: req.canFinance,
     },
+    team: { id: currentTeamId(), name: teamName(currentTeamId()) },
+    teams: teamsOf(req.account.id),
+    mayCreateTeam: mayCreateTeam(req.account.id),
   });
 });
 

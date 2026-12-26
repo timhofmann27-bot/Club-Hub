@@ -147,6 +147,44 @@ export interface PenaltyCatalogEntry {
   updated_at?: string;
 }
 
+export type DueStatus = 'open' | 'paid' | 'waived';
+
+export interface DuePerson {
+  person_id: number;
+  name: string;
+  status: DueStatus;
+  resolved_at: string | null;
+}
+
+/** Beitrag (z. B. Jahresbeitrag) mit Zahlungsstand je Mitglied */
+export interface Due {
+  id: number;
+  title: string;
+  amount_cents: number;
+  due_date: string | null;
+  reminded_at: string | null;
+  created_at: string;
+  people: DuePerson[];
+}
+
+/** Eigener Beitrag in „Für mich“ (erlassene fehlen) */
+export interface OwnDue {
+  id: number;
+  title: string;
+  amount_cents: number;
+  due_date: string | null;
+  status: Exclude<DueStatus, 'waived'>;
+  resolved_at: string | null;
+}
+
+/** Rolle im Team (Trainer, Schatzmeister …) */
+export interface TeamRole {
+  id: number;
+  name: string;
+  can_finance: boolean;
+  person_ids: number[];
+}
+
 export interface Person {
   id: number;
   name: string;

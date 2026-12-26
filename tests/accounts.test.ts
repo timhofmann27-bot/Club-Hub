@@ -14,7 +14,8 @@ test('Gemeinsame Konten', async (t) => {
     ADMIN_USERNAME: 'chef', ADMIN_PASSWORD: PW.admin, JWT_SECRET: 'isolated-test-session-secret-not-for-production',
   });
   const { getTeamDb } = await import('../src/db/index.ts');
-  const { teamContext, runInTeam } = await import('../src/db/teams.ts');
+  const { runInTeam } = await import('../src/db/teams.ts');
+  const { teamContext } = await import('../src/api/session.ts');
   const { getAccountsDb, importTeamAccounts } = await import('../src/db/accounts.ts');
   const service = await import('../src/services/accountService.ts');
   const { default: bcrypt } = await import('../src/api/bcryptCompat.ts');
@@ -53,7 +54,7 @@ test('Gemeinsame Konten', async (t) => {
   const { default: express } = await import('express');
   const { default: cookieParser } = await import('cookie-parser');
   const app = express();
-  app.use(teamContext, express.json(), cookieParser());
+  app.use(express.json(), cookieParser(), teamContext);
   app.use('/api/auth', authRouter);
   app.use('/api/public', publicRouter);
   app.use('/api/admin', adminRouter);
@@ -210,7 +211,7 @@ test('Gemeinsame Konten', async (t) => {
     assert.equal((await chef(`/admin/admins/${adminId}`, 'DELETE')).status, 400);
   });
 
-  await t.test('neuer Admin bekommt ein Konto; gelöschte Mitglieder verlieren es', async () => {
+  await t.test('neuer Admin bekommt ein Konto; gelöschte Mitglieder verlieren nur das Team', async () => {
     const { b: chef } = await login('chef', PW.admin);
     assert.equal((await chef('/admin/admins', 'POST', { username: 'anna', password: PW.next })).status, 409);
     assert.equal((await chef('/admin/admins', 'POST', { username: 'zweiter', password: PW.next })).status, 200);
@@ -218,8 +219,11 @@ test('Gemeinsame Konten', async (t) => {
     const id = (await second('/auth/check')).body.user.person_id;
     assert.equal((await second(`/admin/persons/${id}`, 'DELETE')).status, 400);
     assert.equal((await chef(`/admin/persons/${id}`, 'DELETE')).status, 200);
-    assert.equal((await second('/auth/check')).status, 401);
-    assert.equal((await login('zweiter', PW.next)).res.status, 401);
+    assert.equal((await second('/auth/check')).body.user, null);
+    assert.equal((await second('/public/members')).status, 401);
+    const { res } = await login('zweiter', PW.next);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.hasTeam, false);
     assert.equal(team.prepare("SELECT COUNT(*) FROM admin_users WHERE username = 'zweiter'").pluck().get(), 0);
   });
 

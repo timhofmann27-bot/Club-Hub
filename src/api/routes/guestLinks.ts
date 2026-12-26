@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
-import { db } from '../../db/index.ts';
+import { db, findTeamWith } from '../../db/index.ts';
+import { runInTeam } from '../../db/teams.ts';
 import { isProd, logAudit } from '../helpers.ts';
 import {
   GuestLinkError,
@@ -66,6 +67,14 @@ function publicStatus(error: unknown) {
 }
 
 export const guestPublicRouter = Router();
+
+// Gäste haben kein Konto: Das Team ergibt sich aus dem Link.
+guestPublicRouter.use('/:token', (req, res, next) => {
+  noStore(res);
+  const team = findTeamWith('SELECT 1 FROM event_guest_links WHERE token = ?', req.params.token);
+  if (!team) return res.status(404).json({ error: 'Einladung nicht gefunden' });
+  runInTeam(team, next);
+});
 
 guestPublicRouter.get('/:token', (req, res) => {
   noStore(res);

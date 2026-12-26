@@ -102,6 +102,16 @@ function initAccountsSchema(db: Database.Database): void {
       reviewed_by_admin_id INTEGER
     );
     CREATE INDEX IF NOT EXISTS idx_reset_account ON password_reset_requests(account_id, status);
+    -- Anmeldungen, die zu keinem Team gehören (unbekannter Name, Konto ohne Team).
+    CREATE TABLE IF NOT EXISTS audit_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_type TEXT,
+      user_id INTEGER,
+      action TEXT NOT NULL,
+      details TEXT,
+      ip_address TEXT,
+      timestamp TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
     -- Beitritt, der auf die Freigabe durch einen Admin wartet.
     CREATE TABLE IF NOT EXISTS join_requests (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -146,8 +156,8 @@ interface LoginSource {
 
 /**
  * Legt für jede Person mit Zugangsdaten ein Konto an, die noch keines hat.
- * Läuft beim Öffnen jedes Teams und nach jeder Registrierung; mehrfaches
- * Ausführen ändert nichts. Eine Person mit Admin-Eintrag bekommt EIN Konto:
+ * Läuft beim Öffnen des ersten Teams – nur dort gibt es Zugänge aus der Zeit vor
+ * den Konten. Mehrfaches Ausführen ändert nichts. Eine Person mit Admin-Eintrag bekommt EIN Konto:
  * Anmeldename, Passwort und 2FA der Verwaltung gelten, das bisherige
  * Mitglieds-Passwort und der Mitgliedsname bleiben zusätzlich gültig.
  */
@@ -164,7 +174,10 @@ export function importTeamAccounts(team: Database.Database, teamId: TeamId): num
         OR EXISTS (SELECT 1 FROM admin_users a WHERE a.person_id = p.id))
       ORDER BY EXISTS (SELECT 1 FROM admin_users a WHERE a.person_id = p.id) DESC, p.id
     `).all() as any[]).filter((p) => !known.has(p.id));
-    if (people.length === 0) return 0;
+    if (people.length === 0) {
+      markAccounts(team, teamId);
+      return 0;
+    }
 
     // Abgemeldete Sitzungen der alten Version bleiben abgemeldet.
     const revoke = db.prepare('INSERT OR IGNORE INTO revoked_sessions (token_hash, expires_at) VALUES (?, ?)');
@@ -179,8 +192,16 @@ export function importTeamAccounts(team: Database.Database, teamId: TeamId): num
         if (isLoginNameFree(key) && created.every((c) => c.accountId === accountId || !c.keys.has(key))) addAlias.run(key, accountId);
       }
     }
+    markAccounts(team, teamId);
     return people.length;
   })();
+}
+
+/** Beim Öffnen jedes Teams: `persons.has_account` nach den Mitgliedschaften richten. */
+export function markAccounts(team: Database.Database, teamId: TeamId): void {
+  const ids = getAccountsDb().prepare('SELECT person_id FROM memberships WHERE team_id = ?').pluck().all(teamId);
+  team.prepare('UPDATE persons SET has_account = id IN (SELECT value FROM json_each(?)) WHERE has_account != (id IN (SELECT value FROM json_each(?)))')
+    .run(JSON.stringify(ids), JSON.stringify(ids));
 }
 
 function createAccountFor(db: Database.Database, team: Database.Database, teamId: TeamId, person: any): { accountId: number; keys: Set<string> } {

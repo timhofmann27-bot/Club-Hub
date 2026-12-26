@@ -12,10 +12,19 @@ import { Input } from '../components/ui/Field';
 import { useAuth } from '../contexts/AuthContext';
 import { startGoogleLogin, useGoogleEnabled } from '../lib/googleAuthClient';
 import { useInvite } from '../hooks/useInvite';
+import { storeTeam } from '../lib/teamSelection.ts';
+import { CreateTeamForm } from './CreateTeamPage';
+
+/** Code aus einem eingefügten Code oder ganzen Link holen. */
+function extractCode(value: string): string {
+  return value.trim().split(/[/=]/).filter(Boolean).pop() || '';
+}
 
 /**
- * /beitreten/<code> – Einladungs-Link vom Trainer.
- * /beitreten – Startseite für ein Konto ohne Team: Code eintippen, Stand der Anfrage.
+ * /beitreten/<code> – Einladungs-Link vom Trainer, auch für Mitglieder,
+ * die einem weiteren Team beitreten wollen (Konto bleibt dasselbe).
+ * /beitreten – Startseite für ein Konto ohne Team: Code eintippen, Stand
+ * der Anfrage. Angemeldete Mitglieder geben hier einen weiteren Code ein.
  */
 export default function JoinTeam() {
   const { code } = useParams<{ code: string }>();
@@ -36,11 +45,34 @@ export default function JoinTeam() {
     );
   }
   if (currentUser) {
-    if (!code) return <Navigate to="/" replace />;
+    if (!code) return <LoggedInJoinPrompt />;
+    if (error) {
+      return (
+        <AuthShell title="Das klappt so nicht" subtitle={error}>
+          <ButtonLink to="/beitreten" variant="primary" size="lg" block>Anderen Code eingeben</ButtonLink>
+          <ButtonLink to="/" variant="secondary" block className="mt-3">Zur App</ButtonLink>
+        </AuthShell>
+      );
+    }
+    const title = invite?.teamName ? `${invite.teamName} beitreten?` : 'Team beitreten?';
     return (
-      <AuthShell title="Du bist schon dabei" subtitle="Du bist schon Mitglied in diesem Team.">
-        <ButtonLink to="/" variant="primary" size="lg" block iconRight={ArrowRight}>Zur App</ButtonLink>
-      </AuthShell>
+      <ConfirmJoin
+        title={title}
+        code={code}
+        suggestedName={account?.name || currentUser.username}
+        needsApproval={!!invite?.needsApproval}
+        onDone={async (status, teamId) => {
+          if (status === 'joined') {
+            if (teamId) storeTeam(teamId);
+            await refetch();
+            window.location.assign('/');
+            return;
+          }
+          await refetch();
+          toast('Beitritt angefragt – ein Admin muss noch bestätigen.');
+          navigate('/', { replace: true });
+        }}
+      />
     );
   }
   if (!code) return account ? <Lobby /> : <Navigate to="/login" replace />;
@@ -62,12 +94,54 @@ export default function JoinTeam() {
       code={code}
       suggestedName={account.name}
       needsApproval={!!invite?.needsApproval}
-      onDone={async (status) => {
-        if (status === 'joined') setWelcome(true);
+      onDone={async (status, teamId) => {
+        if (status === 'joined') {
+          if (teamId) storeTeam(teamId);
+          setWelcome(true);
+        }
         await refetch();
         if (status === 'pending') navigate('/beitreten', { replace: true });
       }}
     />
+  );
+}
+
+/** Angemeldetes Mitglied gibt den Code für ein weiteres Team ein. */
+function LoggedInJoinPrompt() {
+  const navigate = useNavigate();
+  const [code, setCode] = useState('');
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const value = extractCode(code);
+    if (value) navigate(`/beitreten/${encodeURIComponent(value)}`);
+  };
+
+  return (
+    <AuthShell title="Team beitreten" subtitle="Gib den Code oder Link von deinem Trainer ein, um einem weiteren Team beizutreten. Dein Konto bleibt dasselbe.">
+      <div className="space-y-3">
+        <Panel label="Einladung" padding="lg">
+          <form onSubmit={submit} className="space-y-4">
+            <Input
+              id="join-code"
+              label="Code oder Link"
+              icon={KeyRound}
+              required
+              autoCapitalize="characters"
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              className="font-mono font-bold"
+              placeholder="ABCD2345"
+            />
+            <Button type="submit" variant="primary" size="lg" block iconRight={ArrowRight} disabled={!code.trim()}>Weiter</Button>
+          </form>
+        </Panel>
+        <ButtonLink to="/" variant="ghost" block>Zurück zur App</ButtonLink>
+      </div>
+    </AuthShell>
   );
 }
 
@@ -90,7 +164,7 @@ interface ConfirmJoinProps {
   code: string;
   suggestedName: string;
   needsApproval: boolean;
-  onDone: (status: 'joined' | 'pending') => Promise<void>;
+  onDone: (status: 'joined' | 'pending', teamId?: string) => Promise<void>;
 }
 
 function ConfirmJoin({ title, code, suggestedName, needsApproval, onDone }: ConfirmJoinProps) {
@@ -110,7 +184,7 @@ function ConfirmJoin({ title, code, suggestedName, needsApproval, onDone }: Conf
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) setError(data.error || 'Beitreten hat nicht geklappt.');
-      else await onDone(data.status);
+      else await onDone(data.status, data.team ? String(data.team) : undefined);
     } catch {
       setError('Netzwerkfehler. Bitte noch einmal versuchen.');
     } finally {
@@ -148,9 +222,10 @@ function ConfirmJoin({ title, code, suggestedName, needsApproval, onDone }: Conf
 /** Startseite ohne Team. */
 function Lobby() {
   const navigate = useNavigate();
-  const { account, logout, refetch } = useAuth();
+  const { account, logout, refetch, canCreateTeam } = useAuth();
   const [code, setCode] = useState('');
   const [checking, setChecking] = useState(false);
+  const [creatingTeam, setCreatingTeam] = useState(false);
   const pending = account?.joinRequest === 'pending';
 
   // Nach der Freigabe geht es beim Zurückkehren von selbst weiter.
@@ -171,7 +246,7 @@ function Lobby() {
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     // Auch ein ganzer Link darf eingefügt werden.
-    const value = code.trim().split(/[/=]/).filter(Boolean).pop();
+    const value = extractCode(code);
     if (value) navigate(`/beitreten/${encodeURIComponent(value)}`);
   };
 
@@ -211,6 +286,17 @@ function Lobby() {
             <Button type="submit" variant={pending ? 'secondary' : 'primary'} size="lg" block iconRight={ArrowRight} disabled={!code.trim()}>Weiter</Button>
           </form>
         </Panel>
+        {canCreateTeam && (
+          creatingTeam ? (
+            <Panel label="Neues Team" padding="lg">
+              <CreateTeamForm onCancel={() => setCreatingTeam(false)} />
+            </Panel>
+          ) : (
+            <Button variant="secondary" size="lg" block icon={UserPlus} onClick={() => setCreatingTeam(true)}>
+              Team gründen
+            </Button>
+          )
+        )}
         <p className="text-center text-sm text-text-dim">Angemeldet als @{account?.username}</p>
         <Button variant="ghost" block icon={LogOut} onClick={async () => { await logout(); navigate('/login', { replace: true }); }}>Abmelden</Button>
         <DeleteAccountPanel teamless={{ hasPassword: account?.hasPassword ?? true }} />

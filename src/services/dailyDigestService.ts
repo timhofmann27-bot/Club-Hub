@@ -57,7 +57,7 @@ export async function checkAndSendDailyDigest(options: DigestOptions = {}) {
     SELECT DISTINCT ps.person_id
     FROM push_subscriptions ps
     JOIN persons p ON p.id = ps.person_id
-    WHERE (p.password_hash IS NOT NULL OR p.google_id IS NOT NULL)
+    WHERE p.has_account = 1
   `).all() as { person_id: number }[];
 
   const insertNotif = database.prepare(`
