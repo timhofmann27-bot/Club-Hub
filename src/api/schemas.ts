@@ -217,6 +217,8 @@ export const registerWithCodeSchema = z.object({
   password: z.string().min(8, 'Passwort muss mindestens 8 Zeichen lang sein').max(100)
 });
 
+export const registerWithGoogleSchema = registerWithCodeSchema.omit({ password: true });
+
 export const inviteToAllEventsSchema = z.object({
   include_past: z.boolean().optional().default(false),
 });

@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Key, Lock, User, ArrowLeft, ArrowRight, ShieldCheck } from 'lucide-react';
 import OnboardingWizard from '../components/OnboardingWizard';
 import AuthShell from '../components/AuthShell';
+import GoogleButton from '../components/GoogleButton';
+import { startGoogleLogin, useGoogleEnabled } from '../lib/googleAuthClient';
 import Panel from '../components/ui/Panel';
 import Button, { ButtonLink } from '../components/ui/Button';
 import { Input } from '../components/ui/Field';
@@ -17,20 +19,35 @@ export default function Register() {
   const [isLoading, setIsLoading] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const navigate = useNavigate();
+  const googleEnabled = useGoogleEnabled();
+  // Rücksprung von Google: Konto ist bestätigt, es fehlt nur der Zugangsschlüssel.
+  const [google, setGoogle] = useState<{ email: string | null } | null>(null);
+  const cameFromGoogle = searchParams.get('google') === '1';
+
+  useEffect(() => {
+    if (!cameFromGoogle) return;
+    fetch('/api/public/auth/google/signup')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.pending) setGoogle({ email: d.email ?? null });
+        else toast.error('Die Google-Anmeldung ist abgelaufen. Bitte noch einmal starten.', { id: 'google' });
+      })
+      .catch(() => toast.error('Netzwerkfehler'));
+  }, [cameFromGoogle]);
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (password !== confirmPassword) {
+    if (!google && password !== confirmPassword) {
       return toast.error('Passwörter stimmen nicht überein');
     }
     
     setIsLoading(true);
     
     try {
-      const res = await fetch('/api/public/register', {
+      const res = await fetch(google ? '/api/public/auth/google/register' : '/api/public/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code, username, password })
+        body: JSON.stringify(google ? { code, username } : { code, username, password })
       });
       
       if (res.ok) {
@@ -62,6 +79,16 @@ export default function Register() {
 
       <Panel padding="lg">
         <form onSubmit={handleRegister} className="space-y-4">
+          {google && (
+            <div className="rounded-md border border-border bg-surface-muted p-3 text-sm leading-relaxed text-text">
+              <p>
+                Google-Konto{google.email && <span className="break-all font-semibold"> {google.email}</span>} bestätigt. Es ist noch mit keinem Mitglied verknüpft: Gib deinen Zugangsschlüssel ein, um dein Profil anzulegen.
+              </p>
+              <p className="mt-2 text-text-muted">
+                Du hast schon ein Profil? Melde dich mit Passwort an und verknüpfe Google unter Einstellungen → Konto.
+              </p>
+            </div>
+          )}
           <Input
             id="register-code"
             label="Zugangsschlüssel"
@@ -90,6 +117,7 @@ export default function Register() {
             onChange={(e) => setUsername(e.target.value)}
             placeholder="z. B. max.mustermann"
           />
+          {!google && (<>
           <Input
             id="register-password"
             label="Passwort"
@@ -113,9 +141,15 @@ export default function Register() {
             error={confirmPassword && password !== confirmPassword ? 'Die Passwörter stimmen nicht überein.' : undefined}
             placeholder="••••••••"
           />
+          </>)}
           <Button type="submit" variant="primary" size="lg" block iconRight={ArrowRight} loading={isLoading}>
             Profil anlegen
           </Button>
+          {googleEnabled && !google && (
+            <GoogleButton disabled={isLoading} onClick={() => startGoogleLogin({ code: code.trim() })}>
+              Mit Google statt Passwort
+            </GoogleButton>
+          )}
         </form>
       </Panel>
 

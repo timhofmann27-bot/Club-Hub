@@ -49,6 +49,16 @@ Log-Rotation (`json-file`, 10 MB × 3).
    `admin off`, ein `caddy reload` ist deshalb nicht möglich; ein Neustart
    unterbricht alle Sites für wenige Sekunden.
 
+### Google-Anmeldung einschalten (optional)
+
+1. In der [Google Cloud Console](https://console.cloud.google.com/auth/clients) einen
+   OAuth-Client vom Typ „Webanwendung“ anlegen. Autorisierte Weiterleitungs-URI:
+   `https://ch.hofmannsys.de/api/public/auth/google/callback`. Die App unter
+   „Zielgruppe“ veröffentlichen, sonst dürfen nur eingetragene Testnutzer rein.
+2. `GOOGLE_CLIENT_ID` und `GOOGLE_CLIENT_SECRET` in `production.env` eintragen.
+3. `docker compose up -d` in `/opt/vereinsrunde`. Ohne beide Werte bleibt der
+   Google-Knopf ausgeblendet.
+
 Zugangsdaten liegen ausschließlich in `production.env`:
 `ssh strato grep -E '^ADMIN_(USERNAME|PASSWORD)=' /opt/vereinsrunde/production.env`
 

@@ -24,7 +24,8 @@ function createDatabase() {
     CREATE TABLE persons (
       id INTEGER PRIMARY KEY,
       name TEXT NOT NULL,
-      password_hash TEXT
+      password_hash TEXT,
+      google_id TEXT
     );
     CREATE TABLE push_subscriptions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,

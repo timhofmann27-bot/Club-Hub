@@ -3,6 +3,8 @@ import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Lock, User, ArrowRight, Shield, Fingerprint, KeyRound } from 'lucide-react';
 import AuthShell from '../components/AuthShell';
+import GoogleButton from '../components/GoogleButton';
+import { GOOGLE_RESULT_TEXT, startGoogleLogin, useGoogleEnabled } from '../lib/googleAuthClient';
 import Panel from '../components/ui/Panel';
 import Button, { ButtonLink } from '../components/ui/Button';
 import { Input } from '../components/ui/Field';
@@ -17,6 +19,8 @@ const LOGIN_MODE_STORAGE_KEY = 'jt_orga_login_mode';
 export default function Login() {
   const { refetch } = useAuth();
   const [searchParams] = useSearchParams();
+  const googleEnabled = useGoogleEnabled();
+  const googleResult = searchParams.get('google');
   const [username, setUsername] = useState(searchParams.get('username') || '');
   const [password, setPassword] = useState('');
   const [temp2faToken, setTemp2faToken] = useState<string | null>(null);
@@ -134,41 +138,6 @@ export default function Login() {
     isWebAuthnAvailable().then(setPasskeyAvailable).catch(() => setPasskeyAvailable(false));
   }, []);
 
-  // Google Identity Services (member sign-in)
-  useEffect(() => {
-    // Disable Google GSI inside native Capacitor app wrapper, as WebViews block GSI OAuth
-    const isCapacitor = !!(window as any).Capacitor;
-    if (isCapacitor) return;
-
-    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
-    if (!clientId) return;
-
-    const script = document.createElement('script');
-    script.src = 'https://accounts.google.com/gsi/client';
-    script.async = true;
-    script.defer = true;
-    document.body.appendChild(script);
-
-    script.onload = () => {
-      const win = window as any;
-      if (win.google?.accounts?.id) {
-        win.google.accounts.id.initialize({
-          client_id: clientId,
-          callback: handleGoogleResponse,
-          auto_select: false,
-        });
-        win.google.accounts.id.renderButton(
-          document.getElementById('google-signin-button'),
-          { theme: 'filled_black', size: 'large', width: '100%', shape: 'pill', text: 'signin_with', logo_alignment: 'center' }
-        );
-      }
-    };
-
-    return () => {
-      if (document.body.contains(script)) document.body.removeChild(script);
-    };
-  }, []);
-
   const offerPasskeyEnrollment = async (currentUsername: string) => {
     if (!passkeyAvailable) return;
     rememberWebAuthnUsername(currentUsername);
@@ -205,32 +174,6 @@ export default function Login() {
       postLoginRedirect();
     } catch (error: any) {
       toast.error(error?.message || 'Fingerabdruck-Login fehlgeschlagen');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleGoogleResponse = async (response: any) => {
-    setIsLoading(true);
-    try {
-      const res = await fetch('/api/public/auth/google', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ credential: response.credential }),
-      });
-      if (res.ok) {
-        const data = await res.json().catch(() => ({}));
-        rememberSuccessfulSession('member', data.token);
-        await offerPasskeyEnrollment(normalizeLoginIdentifier(username));
-        await refetch();
-        toast.success('Erfolgreich angemeldet');
-        postLoginRedirect();
-      } else {
-        const data = await res.json();
-        toast.error(data.error || 'Google Login fehlgeschlagen');
-      }
-    } catch (e) {
-      toast.error('Netzwerkfehler');
     } finally {
       setIsLoading(false);
     }
@@ -472,6 +415,11 @@ export default function Login() {
                 );
               })}
             </div>
+            {googleResult && (
+              <p role="alert" className="rounded-md border border-border bg-surface-muted p-3 text-sm text-text">
+                {GOOGLE_RESULT_TEXT[googleResult] ?? GOOGLE_RESULT_TEXT.fehler}
+              </p>
+            )}
             <p className="text-sm leading-relaxed text-text-dim">
               {loginMode === 'admin' ? 'Verwaltungskonto. Kein Wechsel zum Mitgliederkonto.' : 'Mitgliederkonto. Kein Wechsel zum Verwaltungskonto.'}
             </p>
@@ -518,10 +466,11 @@ export default function Login() {
               </Button>
             )}
 
-            {/* Google Sign-in Container */}
-            <div className="flex justify-center">
-              <div id="google-signin-button" className="w-full"></div>
-            </div>
+            {googleEnabled && (
+              <GoogleButton disabled={isLoading} onClick={() => startGoogleLogin({ weiter: searchParams.get('weiter') })}>
+                Mit Google anmelden
+              </GoogleButton>
+            )}
           </form>
         )}
       </Panel>

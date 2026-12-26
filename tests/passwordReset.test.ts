@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 // Import the real router only after moving to an isolated database directory.
 // src/db/index.ts resolves data/data.db from process.cwd() at import time.
 test('password reset API (isolated SQLite and HTTP server)', async (t) => {
   const previousCwd = process.cwd();
-  const isolatedDir = fs.mkdtempSync(path.join(process.env.TMPDIR || '/root/.hermes/cache/scratch', 'jt-password-reset-'));
+  const isolatedDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jt-password-reset-'));
   process.chdir(isolatedDir);
   process.env.ADMIN_PASSWORD = 'TemporaryFixturePassword1!';
   process.env.JWT_SECRET = 'isolated-test-session-secret-not-for-production';

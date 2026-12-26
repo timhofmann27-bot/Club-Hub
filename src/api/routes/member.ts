@@ -15,6 +15,7 @@ import { LOGIN_REWARD_COINS, LOGIN_REWARD_XP, CHECKIN_REWARD_COINS, CHECKIN_REWA
 import { sendNotificationToAll, sendNotificationToPerson, pushToLinkedAdmins } from './push.ts';
 import { shopItemIdSchema, sanitizeText, strongPassword, registrationRequestSchema, registerWithCodeSchema, loginSchema, respondSchema, datePollVoteSchema, messageSchema, boardPostSchema, BOARD_CATEGORIES } from '../schemas.ts';
 import { detectImageMagic, readBodyAsBuffer } from '../uploads.ts';
+import { findRegistration, finishRegistration, RegistrationError } from '../../services/registrationService.ts';
 import { deletePersonAccount, AccountDeletionError } from '../../services/accountDeletion.ts';
 import { listPenaltyCatalog } from '../../services/penaltyCatalogService.ts';
 import { listOwnPenalties } from '../../services/penaltyService.ts';
@@ -60,7 +61,7 @@ publicRouter.get('/members', requirePersonAuth, (req: any, res) => {
     const members = db.prepare(`
       SELECT id, name, username, avatar_url, equipped_title, xp, skill_level, bio, interests
       FROM persons
-      WHERE password_hash IS NOT NULL
+      WHERE (password_hash IS NOT NULL OR google_id IS NOT NULL)
       ORDER BY name ASC
     `).all() as any[];
 
@@ -546,7 +547,7 @@ publicRouter.get('/search', requirePersonAuth, (req: any, res) => {
   const persons = db.prepare(`
     SELECT id, name, username, avatar_url
     FROM persons
-    WHERE password_hash IS NOT NULL AND (name LIKE ? ESCAPE '\\' OR username LIKE ? ESCAPE '\\')
+    WHERE (password_hash IS NOT NULL OR google_id IS NOT NULL) AND (name LIKE ? ESCAPE '\\' OR username LIKE ? ESCAPE '\\')
     ORDER BY name ASC
     LIMIT 8
   `).all(like, like) as any[];
@@ -617,12 +618,18 @@ publicRouter.put('/profile', requirePersonAuth, async (req: any, res) => {
       return res.status(409).json({ error: 'Benutzername oder Anzeigename bereits vergeben' });
     }
 
+    let token: string | undefined;
     if (newPassword) {
-      if (!currentPassword) {
-        return res.status(400).json({ error: 'Aktuelles Passwort wird benötigt' });
-      }
-      if (!user.password_hash || !(await bcrypt.compare(currentPassword, user.password_hash))) {
-        return res.status(401).json({ error: 'Aktuelles Passwort ist falsch' });
+      // Reine Google-Konten haben noch keins und dürfen ihr erstes Passwort
+      // ohne Bestätigung festlegen.
+      const isFirstPassword = !!user.google_id && !getDeletionPasswordHash(req);
+      if (!isFirstPassword) {
+        if (!currentPassword) {
+          return res.status(400).json({ error: 'Aktuelles Passwort wird benötigt' });
+        }
+        if (!user.password_hash || !(await bcrypt.compare(currentPassword, user.password_hash))) {
+          return res.status(401).json({ error: 'Aktuelles Passwort ist falsch' });
+        }
       }
 
       if (req.personToken) {
@@ -636,6 +643,8 @@ publicRouter.put('/profile', requirePersonAuth, async (req: any, res) => {
       const newHash = await bcrypt.hash(newPassword, 12);
       db.prepare('UPDATE persons SET username = ?, name = ?, email = ?, avatar_url = ?, password_hash = ?, skill_level = ?, bio = ?, interests = ? WHERE id = ?')
         .run(username, name, emailValue, avatar_url, newHash, skill_level, bio, interests, req.person.id);
+      // Die alte Sitzung ist oben gesperrt – dieses Gerät bleibt mit einer neuen angemeldet.
+      if (req.personToken) token = issuePersonSession(req, res, req.person.id, name).token;
       logAudit('person', req.person.id, 'PASSWORD_CHANGED', { username }, req.ip);
     } else {
       db.prepare('UPDATE persons SET username = ?, name = ?, email = ?, avatar_url = ?, skill_level = ?, bio = ?, interests = ? WHERE id = ?')
@@ -643,7 +652,7 @@ publicRouter.put('/profile', requirePersonAuth, async (req: any, res) => {
     }
 
     logAudit('person', req.person.id, 'PROFILE_UPDATED', { username }, req.ip);
-    res.json({ success: true });
+    res.json({ success: true, token });
   } catch (e: any) {
     if (e.code === 'SQLITE_CONSTRAINT_UNIQUE') {
       return res.status(400).json({ error: 'Benutzername bereits vergeben' });
@@ -885,112 +894,20 @@ publicRouter.post('/registration-request', registrationRequestLimiter, (req, res
 publicRouter.post('/register', async (req, res) => {
   try {
     const { code, username, password } = registerWithCodeSchema.parse(req.body);
-    let adminRegisterNotice: string | null = null;
-    
-    // 1. Try to find in registration_requests
-    let request = db.prepare("SELECT * FROM registration_requests WHERE code = ? AND status = 'approved'").get(code) as any;
-    
-    let personId: number;
-    let personName: string;
-
-    if (request) {
-      personName = request.name;
-      const linkedPerson = request.person_id
-        ? db.prepare('SELECT id, password_hash FROM persons WHERE id = ?').get(request.person_id) as any
-        : null;
-      if (linkedPerson?.password_hash) {
-        return res.status(409).json({ error: 'Diese Registrierung wurde bereits abgeschlossen' });
-      }
-      const updateTargetId = linkedPerson?.id as number | undefined;
-      if (!isPersonLoginIdentifierAvailable(db, request.name, updateTargetId) ||
-          !isPersonLoginIdentifierAvailable(db, username, updateTargetId)) {
-        return res.status(409).json({ error: 'Benutzername oder Anzeigename bereits vergeben' });
-      }
-      const hash = await bcrypt.hash(password, 14);
-
-      personId = db.transaction(() => {
-        // Check if person was already auto-created during approval (person_id set but no password)
-        if (request.person_id) {
-          const existing = db.prepare('SELECT id, password_hash FROM persons WHERE id = ?').get(request.person_id) as any;
-          if (existing && !existing.password_hash) {
-            db.prepare('UPDATE persons SET username = ?, password_hash = ?, name = COALESCE(name, ?) WHERE id = ?')
-              .run(username, hash, request.name, existing.id);
-            db.prepare('DELETE FROM registration_requests WHERE id = ?').run(request.id);
-            db.prepare(`INSERT INTO notifications (user_type, title, message, link) VALUES ('admin', 'Neues Mitglied registriert', ?, '/persons')`)
-              .run(request.name + ' (@' + username + ') hat sein Profil vervollständigt.');
-            adminRegisterNotice = request.name + ' (@' + username + ') hat sein Profil vervollständigt.';
-            return existing.id;
-          }
-        }
-        
-        // Create new person
-        const info = db.prepare('INSERT INTO persons (name, username, email, password_hash) VALUES (?, ?, ?, ?)')
-          .run(request.name, username, request.email, hash);
-        const newId = info.lastInsertRowid as number;
-        
-        db.prepare('DELETE FROM registration_requests WHERE id = ?').run(request.id);
-        db.prepare(`INSERT INTO notifications (user_type, title, message, link) VALUES ('admin', 'Neues Mitglied registriert', ?, '/persons')`)
-          .run(request.name + ' (@' + username + ') hat sich erfolgreich registriert.');
-        adminRegisterNotice = request.name + ' (@' + username + ') hat sich erfolgreich registriert.';
-        return newId;
-      })();
-    } else {
-      // 2. Try to find in global invites table
-      const invite = db.prepare('SELECT * FROM invites WHERE code = ?').get(code) as any;
-      if (!invite) {
-        return res.status(400).json({ error: 'Ungültiger oder nicht genehmigter Registrierungscode' });
-      }
-
-      // Check expiry
-      if (invite.expires_at && new Date(invite.expires_at) < new Date()) {
-        return res.status(400).json({ error: 'Einladungscode abgelaufen' });
-      }
-
-      // Check max uses
-      if (invite.used_count >= invite.max_uses) {
-        return res.status(400).json({ error: 'Maximale Anzahl an Registrierungen für diesen Code erreicht' });
-      }
-
-      personName = username;
-      if (!isPersonLoginIdentifierAvailable(db, username)) {
-        return res.status(409).json({ error: 'Benutzername oder Anzeigename bereits vergeben' });
-      }
-    const hash = await bcrypt.hash(password, 14);
-
-      personId = db.transaction(() => {
-        // Create person
-        const info = db.prepare('INSERT INTO persons (name, username, password_hash) VALUES (?, ?, ?)')
-          .run(username, username, hash);
-        const newId = info.lastInsertRowid as number;
-
-        // Update invite uses count & used_by list
-        let usedBy = [];
-        try {
-          usedBy = JSON.parse(invite.used_by || '[]');
-        } catch {}
-        usedBy.push(username);
-
-        db.prepare('UPDATE invites SET used_count = used_count + 1, used_by = ? WHERE id = ?')
-          .run(JSON.stringify(usedBy), invite.id);
-
-        db.prepare(`INSERT INTO notifications (user_type, title, message, link) VALUES ('admin', 'Neues Mitglied registriert', ?, '/persons')`)
-          .run(username + ' (@' + username + ') hat sich per Einladungs-Link registriert.');
-        adminRegisterNotice = username + ' (@' + username + ') hat sich per Einladungs-Link registriert.';
-
-        return newId;
-      })();
-    }
+    // Erst prüfen, dann hashen: Ohne gültigen Schlüssel keine teure bcrypt-Runde.
+    const ticket = findRegistration(db, code, username);
+    const passwordHash = await bcrypt.hash(password, 14);
+    const { personId, personName, notice } = finishRegistration(db, ticket, username, { passwordHash });
 
     issuePersonSession(req, res, personId, personName);
-    if (adminRegisterNotice) {
-      pushToLinkedAdmins({
-        title: 'Neues Mitglied registriert',
-        body: adminRegisterNotice,
-        url: '/persons',
-      }).catch((err) => console.error('[push] admin register', err));
-    }
+    pushToLinkedAdmins({
+      title: 'Neues Mitglied registriert',
+      body: notice,
+      url: '/persons',
+    }).catch((err) => console.error('[push] admin register', err));
     res.json({ success: true });
   } catch (e: any) {
+    if (e instanceof RegistrationError) return res.status(e.status).json({ error: e.message });
     if (e.code === 'SQLITE_CONSTRAINT_UNIQUE') {
       return res.status(400).json({ error: 'Benutzername ist bereits vergeben' });
     }
@@ -1038,57 +955,6 @@ publicRouter.post('/login', loginLimiter, async (req, res) => {
     res.json({ success: true, token: session.token, role: 'member' });
   } catch (e) {
     res.status(400).json({ error: 'Ungültige Eingabedaten' });
-  }
-});
-
-// Google OAuth Login
-publicRouter.post('/auth/google', async (req, res) => {
-  try {
-    const { credential } = req.body;
-    if (!credential) return res.status(400).json({ error: 'Google Token fehlt' });
-
-    // Validate token with Google
-    const googleRes = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`);
-    if (!googleRes.ok) return res.status(400).json({ error: 'Ungültiges Google Token' });
-
-    const googleData = await googleRes.json() as any;
-    const googleId = googleData.sub;
-    const email = googleData.email;
-    const name = googleData.name || (email ? email.split('@')[0] : 'User');
-
-    if (!googleId) return res.status(400).json({ error: 'Google ID nicht gefunden' });
-
-    // Check if user exists by google_id
-    let person = db.prepare('SELECT * FROM persons WHERE google_id = ?').get(googleId) as any;
-
-    if (!person && email) {
-      // Check if user exists by email and link Google account
-      person = db.prepare('SELECT * FROM persons WHERE email = ?').get(email) as any;
-      if (person) {
-        db.prepare('UPDATE persons SET google_id = ?, google_email = ? WHERE id = ?')
-          .run(googleId, email, person.id);
-      }
-    }
-
-    if (!person) {
-      // Create a new person without making an existing display-name login ambiguous.
-      const baseName = normalizeLoginIdentifier(String(name)).slice(0, 90) || 'User';
-      let availableName = baseName;
-      let suffix = 2;
-      while (!isPersonLoginIdentifierAvailable(db, availableName)) {
-        availableName = `${baseName} (${suffix++})`;
-      }
-      const info = db.prepare('INSERT INTO persons (name, email, google_id, google_email) VALUES (?, ?, ?, ?)')
-        .run(availableName, email || null, googleId, email || null);
-      person = { id: info.lastInsertRowid, name: availableName };
-    }
-
-    // Auto-login (using helper)
-    const session = issuePersonSession(req, res, person.id, person.name);
-
-    res.json({ success: true, token: session.token, role: 'member' });
-  } catch (e: any) {
-    res.status(400).json({ error: 'Google Login fehlgeschlagen' });
   }
 });
 
@@ -1488,7 +1354,7 @@ apiRouter.post('/board/posts', requireAuth, (req: any, res) => {
     const notifMessage = `${authorName} hat ${type === 'poll' ? 'eine Umfrage' : 'einen Beitrag'} auf der Pinnwand gepostet.`;
     // Ein INSERT … SELECT statt N Einzel-INSERTs (jeder Einzel-INSERT ein eigener WAL-Commit)
     db.prepare(
-      "INSERT INTO notifications (user_type, user_id, title, message, link) SELECT 'person', id, ?, ?, '/pinnwand' FROM persons WHERE password_hash IS NOT NULL"
+      "INSERT INTO notifications (user_type, user_id, title, message, link) SELECT 'person', id, ?, ?, '/pinnwand' FROM persons WHERE (password_hash IS NOT NULL OR google_id IS NOT NULL)"
     ).run(notifTitle, notifMessage);
     db.prepare(
       "INSERT INTO notifications (user_type, user_id, title, message, link) SELECT 'admin', id, ?, ?, '/pinnwand' FROM admin_users"
@@ -1778,7 +1644,7 @@ adminRouter.post('/date-polls', (req: any, res) => {
 
     // Notify all members with profiles (INSERT … SELECT statt N Einzel-INSERTs)
     db.prepare(
-      "INSERT INTO notifications (user_type, user_id, title, message, link) SELECT 'person', id, 'Neue Terminabstimmung', ?, '/' FROM persons WHERE password_hash IS NOT NULL"
+      "INSERT INTO notifications (user_type, user_id, title, message, link) SELECT 'person', id, 'Neue Terminabstimmung', ?, '/' FROM persons WHERE (password_hash IS NOT NULL OR google_id IS NOT NULL)"
     ).run(`Neue Abstimmung: "${title}". Bitte stimme ab!`);
 
     logAudit('admin', req.admin.id, 'DATE_POLL_CREATED', { title, poll_id: pollId }, req.ip);

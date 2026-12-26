@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Check, ChevronRight, Eye, EyeOff, Lock, LogOut, X } from 'lucide-react';
@@ -10,6 +10,8 @@ import { useAuth } from '../../contexts/AuthContext';
 import DeleteAccountPanel from '../profile/DeleteAccountPanel';
 import PasskeyPanel from './PasskeyPanel';
 import TwoFactorPanel from './TwoFactorPanel';
+import GooglePanel, { type GoogleStatus } from './GooglePanel';
+import { safeGetItem, safeSetItem } from '../../lib/storage';
 
 /**
  * Reiter „Konto“: alles rund ums Anmelden. Name, Bild und „Über mich“
@@ -37,6 +39,18 @@ export default function AccountTab() {
       })
       .catch((e) => console.warn('Fetch failed: /api/admin/settings', e));
   }, [isAdmin]);
+
+  // null = kein Mitgliedsprofil oder noch nicht geladen
+  const [google, setGoogle] = useState<GoogleStatus | null>(null);
+  const loadGoogle = useCallback(() => {
+    fetch('/api/public/auth/google/status')
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setGoogle)
+      .catch(() => setGoogle(null));
+  }, []);
+  useEffect(loadGoogle, [loadGoogle]);
+  // Reine Google-Konten legen ihr erstes Passwort ohne „Aktuelles Passwort“ fest.
+  const firstPassword = !!google?.linked && !google.hasPassword;
 
   const saveAdminUsername = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -73,10 +87,10 @@ export default function AccountTab() {
 
   const savePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!pwValid || !pw.current) return;
+    if (!pwValid || (!pw.current && !firstPassword)) return;
     setPwSaving(true);
     try {
-      const passwords = { currentPassword: pw.current, newPassword: pw.next };
+      const passwords = { currentPassword: pw.current || undefined, newPassword: pw.next, confirmPassword: pw.confirm };
       // Mitglieder: nicht gesendete Profilfelder bleiben serverseitig unverändert.
       const res = await fetch(isAdmin ? '/api/admin/settings' : '/api/public/profile', {
         method: 'PUT',
@@ -85,8 +99,12 @@ export default function AccountTab() {
       });
       if (res.status === 401 || res.status === 403) { toast.error('Keine Berechtigung'); return; }
       if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.error || 'Fehler'); }
+      // Der Server ersetzt die Sitzung; eine alte Bearer-Kopie wäre jetzt gesperrt.
+      const data = await res.json().catch(() => ({}));
+      if (data.token && safeGetItem('vereinsrunde_person_token')) safeSetItem('vereinsrunde_person_token', data.token);
       setPw({ current: '', next: '', confirm: '' });
-      toast.success('Passwort geändert');
+      loadGoogle();
+      toast.success(firstPassword ? 'Passwort festgelegt' : 'Passwort geändert');
     } catch (err: any) {
       toast.error(err.message);
     } finally {
@@ -139,13 +157,13 @@ export default function AccountTab() {
         </Panel>
       )}
 
-      <Panel label="Passwort ändern">
+      <Panel label={firstPassword ? 'Passwort festlegen' : 'Passwort ändern'}>
         <form onSubmit={savePassword} className="space-y-4">
           {([
             { label: 'Aktuelles Passwort', field: 'current', ac: 'current-password' },
             { label: 'Neues Passwort', field: 'next', ac: 'new-password' },
             { label: 'Neues Passwort bestätigen', field: 'confirm', ac: 'new-password' },
-          ] as const).map(({ label, field, ac }) => (
+          ] as const).filter(({ field }) => field !== 'current' || !firstPassword).map(({ label, field, ac }) => (
             <div key={field} className="relative">
               <Input
                 id={`settings-pw-${field}`}
@@ -182,9 +200,11 @@ export default function AccountTab() {
               ))}
             </ul>
           )}
-          <Button type="submit" block icon={Lock} loading={pwSaving} disabled={!pwValid || !pw.current}>Passwort ändern</Button>
+          <Button type="submit" block icon={Lock} loading={pwSaving} disabled={!pwValid || (!pw.current && !firstPassword)}>{firstPassword ? 'Passwort festlegen' : 'Passwort ändern'}</Button>
         </form>
       </Panel>
+
+      <GooglePanel status={google} onChange={loadGoogle} />
 
       <PasskeyPanel />
 

@@ -699,7 +699,9 @@ export function revokeRequestTokens(req: any): void {
 }
 
 export function issuePersonSession(req: any, res: any, personId: number, personName: string) {
-  const token = jwt.sign({ id: personId, name: personName, type: 'person', v: 1 }, JWT_SECRET, { expiresIn: '30d' });
+  // jti: Zwei Sitzungen aus derselben Sekunde wären sonst dasselbe Token – eine
+  // Abmeldung (Sperrliste) würde beide beenden.
+  const token = jwt.sign({ id: personId, name: personName, type: 'person', v: 1 }, JWT_SECRET, { expiresIn: '30d', jwtid: crypto.randomUUID() });
   // A person session must win over any stale admin cookie. Linked person
   // accounts are still promoted by requireAuth via their person token.
   res.clearCookie('vereinsrunde_admin_token', {

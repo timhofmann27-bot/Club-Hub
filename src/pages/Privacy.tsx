@@ -127,7 +127,7 @@ export default function Privacy() {
                 
                 <h3 className="bc-label bc-label--plain mb-1.5">Google Login</h3>
                 <p className="text-[0.9375rem] text-text-muted mb-3">
-                  Wenn Sie sich über die Google-Schaltfläche anmelden, verifizieren wir Ihre Identität über Google Identity Services. Dabei erhalten wir von Google Ihren Namen, Ihre E-Mail-Adresse und Ihr Profilbild. Es findet kein Tracking Ihres App-Verhaltens durch Google über unsere Infrastruktur statt.
+                  Wenn Sie sich über die Google-Schaltfläche anmelden, leiten wir Sie zu Google weiter. Nach Ihrer Zustimmung übermittelt Google uns Ihre Google-Kontokennung, Ihren Namen, Ihre E-Mail-Adresse und Ihr Profilbild; dauerhaft speichern wir davon nur die Kontokennung und die E-Mail-Adresse. Die Google-Anmeldung ist freiwillig, vor dem Klick werden keine Daten an Google übertragen. Es findet kein Tracking Ihres App-Verhaltens durch Google über unsere Infrastruktur statt.
                 </p>
 
                 <h3 className="bc-label bc-label--plain mb-1.5 mt-4">Wetterdaten & Karten</h3>

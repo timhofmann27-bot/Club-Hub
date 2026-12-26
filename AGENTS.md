@@ -52,6 +52,13 @@ Die API war urspr"unglich ein 1219-Zeilen-Monolith in `src/api/index.ts`. Sie wu
 - `apiLimiter` (alle `/api`-Routen außer `/api/health`) – **angemeldet 600 / 15 Minuten pro Konto** (`admin:<id>`/`person:<id>` aus dem *geprüften* JWT), **anonym 200 / 15 Minuten pro IP**; Schlüssel/Werte in `src/lib/apiRateLimit.ts` (Tests `tests/apiRateLimit.test.ts`). Grund: Mitglieder im selben WLAN teilten sich sonst ein Budget.
 - **Client: 429/5xx ist kein Logout.** `AuthContext` meldet nur bei 401/403 ab (bei 429/5xx kurz erneut fragen, Nutzer bleibt angemeldet); `MemberProfile` zeigt dann „Erneut laden“ statt `/login`. Dock-Badges (`useDockBadges`) fragen erst nach dem Login und nicht bei verstecktem Tab bzw. auf der Pinnwand.
 
+### Google-Anmeldung
+- Freiwillig neben Passwort/Passkey. Server-Flow (Authorization Code + PKCE + nonce) in `src/services/googleOAuth.ts`, Routen `src/api/routes/googleAuth.ts` unter `/api/public/auth/google`. **Kein** Google-Skript im Browser – CSP bleibt deshalb unverändert.
+- Weiterleitungs-URI in der Google Cloud Console: `https://<domain>/api/public/auth/google/callback`.
+- **Unbekannte Google-Konten treten nie automatisch bei** und werden nie über die E-Mail zugeordnet (Profil-E-Mails sind ungeprüft): Zugangsschlüssel auf `/register?google=1` oder Verknüpfen unter Einstellungen → Konto (`GooglePanel`). Registrierung für Passwort und Google gemeinsam in `src/services/registrationService.ts`.
+- „Hat ein Konto“ heißt `password_hash` **oder** `google_id` – Mitgliederlisten nie nur nach `password_hash` filtern.
+- In der Android-App ausgeblendet (Google sperrt WebViews). Tests: `tests/googleAuth.test.ts`.
+
 ### Datenbank
 - SQLite via `better-sqlite3` mit WAL-Modus
 - Datei: `data/data.db`
@@ -118,8 +125,9 @@ JWT_SECRET=<64+ zuf"allige Zeichen>
 VAPID_PUBLIC_KEY=<VAPID Public Key>
 VAPID_PRIVATE_KEY=<VAPID Private Key>
 
-# Optional – f"ur Google Login
-VITE_GOOGLE_CLIENT_ID=<Google Client ID>
+# Optional – Google-Anmeldung (nur mit beiden Werten sichtbar)
+GOOGLE_CLIENT_ID=<Client-ID>
+GOOGLE_CLIENT_SECRET=<Client-Secret>
 
 # Server
 PORT=3000
