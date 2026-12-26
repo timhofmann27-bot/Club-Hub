@@ -2,7 +2,7 @@
 
 Ein Designsystem für die ganze App: Mitglieder, Login/Registrierung und
 Verwaltung. Bildsprache „Sendung“: Laufband, Anzeigetafeln, Farbblöcke,
-Sticker und Versalien-Labels mit Akzentquadrat. Dark-only, fünf Shop-Themes.
+Sticker und Versalien-Labels mit Akzentquadrat. Standard hell (Indigo), dazu fünf dunkle Shop-Themes.
 
 Tokens leben in `src/index.css` (`@theme`), die Bausteine in
 `src/components/ui/` (API: [`COMPONENTS.md`](COMPONENTS.md)).
@@ -21,21 +21,26 @@ Tokens leben in `src/index.css` (`@theme`), die Bausteine in
 | Keine Boxen in Boxen | Listen in Panels mit `divide-y`, nicht mit eigenen umrandeten Kästen |
 | Genau ein `h1` pro Seite | `PageHeader`, `MemberEventHero`, `AuthShell` bzw. `StatusCard` |
 
-## Farben (Ember, Standard)
+## Farben (Indigo, Standard)
 
 | Token | Wert | Einsatz |
 |---|---|---|
-| `surface` / `surface-muted` / `surface-elevated` | `#141310` / `#1d1b18` / `#26231f` | Seite / Panels / Eingaben, Menüs |
-| `border` / `border-strong` | Elfenbein 12 % / 22 % | Linien / betonte Ränder |
-| `text` / `text-muted` / `text-dim` | `#f6f0e6` / `#d3cabf` / `#a39a8e` | Haupt- / Fließ- / Nebentext |
-| `accent` / `accent-hover` / `accent-foreground` | `#ff6a00` / `#ff8126` / `#17120c` | Aktion; Schrift auf Orange |
-| `success` · `warning` · `danger` · `info` | `#a3b282` · `#f0b94d` · `#ec6f5a` · `#9fb3c1` | Dabei · Vielleicht · Absage/Fehler · Hinweis/Bahn |
-| `on-success` · `on-warning` · `on-danger` · `on-info` | dunkle Schrift | Text auf gefüllten Statusflächen |
-| `sport` | `#6aa6dc` | Aktionstyp Sport |
+| `surface` / `surface-muted` / `surface-elevated` | `#f4f5fb` / `#ffffff` / `#e9ebf7` | Seite / Panels / Eingaben, Menüs |
+| `border` / `border-strong` | `#dadef0` / `#abb2d3` | Linien / betonte Ränder |
+| `text` / `text-muted` / `text-dim` | `#17163a` / `#42446a` / `#585b7d` | Haupt- / Fließ- / Nebentext |
+| `accent` / `accent-hover` / `accent-foreground` | `#3b2fb5` / `#2d2391` / `#ffffff` | Aktion; Schrift auf Indigo |
+| `success` · `warning` · `danger` · `info` | `#13693a` · `#805009` · `#a8343a` · `#1f6072` | Dabei · Vielleicht · Absage/Fehler · Hinweis/Bahn |
+| `on-success` · `on-warning` · `on-danger` · `on-info` | `#ffffff` | Text auf gefüllten Statusflächen |
+| `sport` | `#8a2f80` | Terminart-Ton (Pflaume), klar vom Akzent getrennt |
 | `rarity-common/rare/epic/legendary` | Spielfarben | nur Shop-Seltenheit, themenunabhängig |
 
-**Akzent-Regel:** Orange ist die Aktionsfarbe (primärer Button, aktiver Reiter,
-Akzentbalken, Label-Quadrat). Es ist nie Fehlerfarbe; Fehler/Absage sind `danger`.
+**Akzent-Regel:** Indigo ist die Aktionsfarbe (primärer Button, aktiver Reiter,
+Akzentbalken, Label-Quadrat). Grün heißt immer „dabei“ oder „geschafft“ und ist
+nie Aktionsfarbe; Fehler/Absage sind `danger`.
+
+**Icon:** Quelle ist `docs/brand/icon.svg` (randlos). Daraus entstehen alle PNGs:
+abgerundet mit transparenten Ecken (`icon-*`, `jt-logo*`, `favicon-64`), randlos
+ohne eigene Ecken (`icon-maskable-*`, `apple-touch-icon` – das Handy rundet selbst).
 
 **Schatten** (`shadow-glow`, `shadow-panel`, `shadow-overlay`) entstehen per
 `color-mix` aus dem aktiven Akzent und folgen damit dem Theme. `shadow-glow` nur

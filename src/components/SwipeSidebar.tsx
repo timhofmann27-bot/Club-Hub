@@ -76,11 +76,11 @@ export function SwipeSidebar({ isOpen, onClose }: SwipeSidebarProps) {
             {/* Senderlogo */}
             <div className="flex h-16 items-center justify-between gap-2 border-b border-border px-4">
               <Link to="/" onClick={onClose} className="flex min-h-11 items-center gap-3">
-                <span className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-md border border-border-strong bg-surface">
+                <span className="flex h-10 w-10 items-center justify-center">
                   <img
                     src="/jt-logo.webp"
                     alt=""
-                    className="h-9 w-9"
+                    className="h-full w-full"
                     onError={(e) => { (e.currentTarget as HTMLImageElement).src = '/jt-logo-256.png'; }}
                   />
                 </span>

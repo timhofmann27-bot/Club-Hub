@@ -20,7 +20,7 @@ export function isShopThemeClass(value: string | null | undefined): value is Sho
 export function syncThemeColorMeta() {
   if (typeof document === 'undefined') return;
   try {
-    const surface = getComputedStyle(document.documentElement).getPropertyValue('--color-surface').trim() || '#f3f7f2';
+    const surface = getComputedStyle(document.documentElement).getPropertyValue('--color-surface').trim() || '#f4f5fb';
     let meta = document.querySelector('meta[name="theme-color"]');
     if (!meta) {
       meta = document.createElement('meta');

@@ -93,7 +93,7 @@ Die API war urspr"unglich ein 1219-Zeilen-Monolith in `src/api/index.ts`. Sie wu
 - Tailwind CSS v4 (keine `tailwind.config.js` mehr nötig); Tokens im `@theme`-Block von `src/index.css`
 - Regeln und Tokens: `docs/DESIGN_SYSTEM.md`, Bausteine: `docs/COMPONENTS.md`
 - **Neue UI aus `src/components/ui/` bauen** (Panel, PageHeader, Button, IconButton, Input/Select/Textarea, Tabs, Sticker, Sheet, StatusCard …), keine handgebauten Karten/Modals/Tabs
-- Mobile-First, dark-only; alle Farben über Tokens (keine Hex-Werte, kein `zinc-`/`slate-`/`amber-`/`red-500`/`text-white` auf Statusfarben). Ausnahme: Shop-Artwork in `src/lib/shopCatalog.ts`
+- Mobile-First, Standard hell mit Indigo als Aktionsfarbe, Grün nur für Zusagen/Erfolg, Shop-Themes dunkel; alle Farben über Tokens (keine Hex-Werte, kein `zinc-`/`slate-`/`amber-`/`red-500`/`text-white` auf Statusfarben). Ausnahme: Shop-Artwork in `src/lib/shopCatalog.ts`
 - Shop-Themes definieren den kompletten Token-Satz; `tests/themeContrast.test.ts` prüft Vollständigkeit und WCAG AA
 - Text ≥ 11 px (`text-micro`), Touch-Targets ≥ 44 px, Radius nur `rounded-xs`…`rounded-xl` (4–12 px)
 - Inputs/Selects/Textareas mit `text-base` (16 px) für iOS-No-Zoom – auch ab `sm`

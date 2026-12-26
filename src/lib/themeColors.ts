@@ -11,6 +11,6 @@ export function cssVar(name: string, fallback: string): string {
   return value || fallback;
 }
 
-export const accentColor = () => cssVar('--color-accent', '#176544');
-export const textColor = () => cssVar('--color-text', '#183128');
-export const surfaceColor = () => cssVar('--color-surface', '#f3f7f2');
+export const accentColor = () => cssVar('--color-accent', '#3b2fb5');
+export const textColor = () => cssVar('--color-text', '#17163a');
+export const surfaceColor = () => cssVar('--color-surface', '#f4f5fb');

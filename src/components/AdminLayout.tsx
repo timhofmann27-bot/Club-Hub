@@ -172,7 +172,7 @@ export default function AdminLayout() {
               <Menu className="h-6 w-6" />
             </button>
             <Link to="/" className="flex min-h-11 min-w-0 items-center gap-2.5" aria-label="Club-Hub Startseite">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border-strong bg-surface sm:h-11 sm:w-11">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center sm:h-11 sm:w-11">
                 <img
                   src="/jt-logo.webp"
                   alt=""
@@ -180,7 +180,7 @@ export default function AdminLayout() {
                   height="44"
                   loading="eager"
                   decoding="async"
-                  className="h-9 w-9 sm:h-10 sm:w-10"
+                  className="h-full w-full"
                   onError={(e) => { (e.currentTarget as HTMLImageElement).src = '/jt-logo-256.png'; }}
                 />
               </span>

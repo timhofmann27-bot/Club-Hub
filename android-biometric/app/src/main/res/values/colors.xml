@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="surface">#F3F7F2</color>
-    <color name="text">#183128</color>
-    <color name="accent">#176544</color>
+    <color name="surface">#F4F5FB</color>
+    <color name="text">#17163A</color>
+    <color name="accent">#3B2FB5</color>
 </resources>

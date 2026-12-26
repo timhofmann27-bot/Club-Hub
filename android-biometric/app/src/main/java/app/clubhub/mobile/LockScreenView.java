@@ -50,14 +50,14 @@ final class LockScreenView extends FrameLayout {
         void onPasswordLogin();
     }
 
-    private static final int COLOR_TEXT_MUTED = Color.rgb(62, 90, 77);
-    private static final int COLOR_TEXT_FAINT = Color.rgb(82, 102, 91);
-    private static final int COLOR_TEXT_SUBTITLE = Color.rgb(62, 90, 77);
-    private static final int COLOR_EYEBROW = Color.rgb(23, 101, 68);
+    private static final int COLOR_TEXT_MUTED = Color.rgb(66, 68, 106);
+    private static final int COLOR_TEXT_FAINT = Color.rgb(88, 91, 125);
+    private static final int COLOR_TEXT_SUBTITLE = Color.rgb(66, 68, 106);
+    private static final int COLOR_EYEBROW = Color.rgb(59, 47, 181);
     private static final int COLOR_PANEL_FILL = Color.rgb(255, 255, 255);
-    private static final int COLOR_PANEL_STROKE = Color.rgb(215, 227, 218);
-    private static final int COLOR_BUTTON_STROKE = Color.rgb(168, 189, 176);
-    private static final int COLOR_BUTTON_TEXT = Color.rgb(24, 49, 40);
+    private static final int COLOR_PANEL_STROKE = Color.rgb(218, 222, 240);
+    private static final int COLOR_BUTTON_STROKE = Color.rgb(171, 178, 211);
+    private static final int COLOR_BUTTON_TEXT = Color.rgb(23, 22, 58);
 
     private final Listener listener;
 
@@ -203,9 +203,9 @@ final class LockScreenView extends FrameLayout {
         boolean neutral = message == null;
         String text = neutral ? statusFor(mode) : message;
 
-        int fill = neutral ? Color.rgb(220, 239, 225) : Color.rgb(255, 245, 220);
-        int stroke = neutral ? Color.rgb(168, 189, 176) : Color.rgb(195, 164, 112);
-        int textColor = neutral ? Color.rgb(23, 101, 68) : Color.rgb(128, 80, 9);
+        int fill = neutral ? Color.rgb(228, 227, 251) : Color.rgb(255, 245, 220);
+        int stroke = neutral ? Color.rgb(171, 178, 211) : Color.rgb(195, 164, 112);
+        int textColor = neutral ? Color.rgb(59, 47, 181) : Color.rgb(128, 80, 9);
 
         TextView status = makeText(text, textColor, 13, Typeface.BOLD);
         status.setGravity(Gravity.CENTER);
@@ -229,9 +229,9 @@ final class LockScreenView extends FrameLayout {
         return new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{
-                        Color.rgb(230, 239, 231),
-                        Color.rgb(243, 247, 242),
-                        Color.rgb(243, 247, 242)
+                        Color.rgb(233, 235, 247),
+                        Color.rgb(244, 245, 251),
+                        Color.rgb(244, 245, 251)
                 }
         );
     }
