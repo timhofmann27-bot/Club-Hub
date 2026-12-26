@@ -106,7 +106,8 @@ export default function EventDetails() {
 
   // --- Check-in ---
   const [showCheckinModal, setShowCheckinModal] = useState(false);
-  const [checkinQrToken, setCheckinQrToken] = useState("");
+  /** Token und Team als Teil der Check-in-Adresse. */
+  const [checkinQuery, setCheckinQuery] = useState("");
   const [checkedInList, setCheckedInList] = useState<any[]>([]);
   const [checkinSearch, setCheckinSearch] = useState("");
 
@@ -510,7 +511,7 @@ export default function EventDetails() {
       const res = await fetch(`/api/admin/events/${id}/checkin-qr`);
       if (res.ok) {
         const data = await res.json();
-        setCheckinQrToken(data.token);
+        setCheckinQuery(new URLSearchParams({ token: data.token, team: data.team }).toString());
         // Also fetch initial list of checked-in persons
         const listRes = await fetch(`/api/admin/events/${id}/checked-in-list`);
         if (listRes.ok) {
@@ -1279,13 +1280,13 @@ export default function EventDetails() {
           <div className="flex flex-col items-center gap-3">
             <img
               // Lokaler Endpunkt (funktioniert offline); Fallback auf qrserver.com.
-              src={`/api/public/checkin-qr?eventId=${id}&token=${encodeURIComponent(checkinQrToken)}&origin=${encodeURIComponent(window.location.origin)}`}
+              src={`/api/public/checkin-qr?eventId=${id}&${checkinQuery}&origin=${encodeURIComponent(window.location.origin)}`}
               onError={(e) => {
                 const img = e.currentTarget as HTMLImageElement;
                 if (!img.dataset.fallback) {
                   img.dataset.fallback = "1";
                   img.src = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&color=141310&bgcolor=f6f0e6&qzone=2&data=${encodeURIComponent(
-                    `${window.location.origin}/checkin/${id}?token=${checkinQrToken}`
+                    `${window.location.origin}/checkin/${id}?${checkinQuery}`
                   )}`;
                 }
               }}

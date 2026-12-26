@@ -59,6 +59,12 @@ Log-Rotation (`json-file`, 10 MB × 3).
 3. `docker compose up -d` in `/opt/vereinsrunde`. Ohne beide Werte bleibt der
    Google-Knopf ausgeblendet.
 
+### Wer Teams gründen darf (optional)
+
+Ohne Einstellung dürfen das nur Admins des ersten Teams. `TEAM_CREATION=everyone` in
+`production.env` erlaubt es jedem Konto. Das sollte erst an, wenn Limits und
+Datenschutztext stehen (`docs/PLAN_TEAMS.md`, Etappe 5).
+
 Zugangsdaten liegen ausschließlich in `production.env`:
 `ssh strato grep -E '^ADMIN_(USERNAME|PASSWORD)=' /opt/vereinsrunde/production.env`
 

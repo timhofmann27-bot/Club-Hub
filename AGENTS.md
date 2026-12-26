@@ -31,17 +31,19 @@ Die API war urspr"unglich ein 1219-Zeilen-Monolith in `src/api/index.ts`. Sie wu
 - `src/api/routes/member.ts` – Alle Public-/Mitglieder-Endpunkte + Google OAuth
 - `src/api/routes/push.ts` – Web-Push: Subscription-Endpunkte + `sendNotificationToPerson` / `sendNotificationToAll`
 - `src/api/routes/calendar.ts` – Kalender-Endpunkte
+- `src/api/routes/teams.ts` – Team gründen, verlassen, löschen; Rollen im Team
+- `src/api/routes/finance.ts` – Strafen und Beiträge (Admins und Rollen mit Kassenrecht)
 
 **Wichtig:** Neue API-Endpunkte geh"oren in die entsprechende Route-Datei, NICHT zur"uck in `index.ts`.
 
 ### App-Aufbau & Navigation
 - **Eine Quelle:** `src/lib/navigation.ts` (`NAV_ITEMS`) speist Seitenmenü (`SwipeSidebar`), Desktop-Leiste, Tastenkürzel, Breadcrumb und die für Mitglieder gesperrten Pfade (`isAdminOnlyPath`). Neue Seiten **nur dort** eintragen; Tests `tests/navigation.test.ts`, E2E `tests/e2e/navigation.spec.ts`.
-- **Menügruppen:** App (Aktionen, Kalender, Pinnwand, Shop, Mitglieder, Strafenkatalog) · Ich (Mein Profil, Einstellungen) · Verwaltung, nur Admins (Orga-Übersicht).
+- **Menügruppen:** App (Aktionen, Kalender, Pinnwand, Shop, Mitglieder, Satzung) · Ich (Mein Profil, Einstellungen) · Verwaltung, nur Admins (Orga-Übersicht).
 - **`/` ist für alle das Mitglieder-Dashboard.** Die Verwaltungsansicht ist die eigene Seite **`/orga`** (`src/pages/OrgaPage.tsx`, Bausteine `src/components/orga/`): Vorschläge (`#vorschlaege`), Kennzahlen, Aktionslisten, Terminumfragen, Statistik (`#statistik`), CSV-Export.
 - **Aktion anlegen/bearbeiten** überall über `src/components/admin/EventFormSheet.tsx` (Entwurf wird gesichert): schwebender Knopf bzw. `?new=event`, Stift auf der Aktionsseite bzw. `/events/:id?bearbeiten=1`.
 - **Abmelden** nur unten im Seitenmenü und in Einstellungen → Konto.
 - **Seiten mit Reitern** halten den Reiter in `?tab=` (verlinkbar aus Push/Benachrichtigungen): `/shop?tab=bestellungen|einstellungen`, `/einstellungen?tab=benachrichtigungen|verein`, `/persons?tab=stuetzpunkte|anfragen`.
-- **Alte URLs leiten weiter** (in `src/App.tsx` bzw. `Dashboard.tsx`): `/stats` → `/orga#statistik`, `/admin/suggestions` → `/orga#vorschlaege`, `/?admin=1` → `/orga`, `/?bearbeiten=<id>` → Aktionsseite, `/admin/shop` → `/shop?tab=bestellungen`, `/persons/requests` und `/registration-requests` → `/persons?tab=anfragen`, `?ansicht=stuetzpunkte` → `?tab=stuetzpunkte`, `/einstellungen?tab=system` → Verein.
+- **Alte URLs leiten weiter** (in `src/App.tsx` bzw. `Dashboard.tsx`): `/stats` → `/orga#statistik`, `/admin/suggestions` → `/orga#vorschlaege`, `/?admin=1` → `/orga`, `/?bearbeiten=<id>` → Aktionsseite, `/admin/shop` → `/shop?tab=bestellungen`, `/persons/requests` und `/registration-requests` → `/persons?tab=anfragen`, `?ansicht=stuetzpunkte` → `?tab=stuetzpunkte`, `/einstellungen?tab=system` → Verein, `/strafenkatalog` → `/satzung`.
 - `AdminLayout` rendert die Seite mit `useOutlet()` (nicht `<Outlet />`) in der Übergangs-Animation – sonst zeigt die ausblendende Seite schon die neue Route (doppelte Dialoge).
 - **Einstellungen** (`src/pages/SettingsPage.tsx`, Reiter in `src/components/settings/`): Konto (Anmeldename, Passwort, Fingerabdruck, 2FA, Abmelden, Konto löschen – für alle gleich) · Benachrichtigungen (Nicht stören, Push-Schalter) · Verein, nur Admins (Name, Terminarten, Admins, Einladungs-Links, Level, automatische Erinnerungen, Backups).
 - **Profil = wer ich bin** (`src/pages/MemberProfile.tsx`, Reiter in `src/components/profile/`): für Mitglieder und Admins gleich (Admins über `admin_users.person_id`); Name, Bild, Bio, Interessen, Level, Darstellung, Rangliste.
@@ -64,6 +66,16 @@ Die API war urspr"unglich ein 1219-Zeilen-Monolith in `src/api/index.ts`. Sie wu
 - Einladungen (`invites`, Einstellungen → Verein) mit `needs_approval` und Namensgleichheit mit einem Profil ohne Konto führen zu einer Beitrittsanfrage (`join_requests` in `accounts.db`), zu bestätigen unter Mitglieder → Anfragen.
 - Namen sind nur **im Team** eindeutig, Anmeldenamen über alle Konten (`isLoginNameFree`).
 
+### Mehrere Teams
+- Jede Anfrage nennt ihr Team im Kopf `X-Team` (setzt `src/lib/fetchIntercept.ts`), bei Bildern und Links per `?team=` (`withTeam(url)` am Server). `teamContext` prüft jedes Mal die Mitgliedschaft; fremde und unbekannte Teams geben 404. Ohne Angabe gilt Team 1, nur `/auth/check` weicht auf das erste eigene Team aus.
+- Gewähltes Team im Browser: `src/lib/teamSelection.ts`. Entwürfe, Zwischenspeicher und Offline-Warteschlangen immer je Team ablegen; Nachsenden geht an das Team, in dem der Eintrag entstand.
+- `getTeamDb(id)` legt nie eine Datei an, das macht nur `createTeamDb`. Links ohne Anmeldung (Kalender-Abo, Gast-Link) finden ihr Team über `findTeamWith`. Check-in-Codes tragen `&team=`.
+- **Gründen** (`src/services/teamService.ts`, Seite `/team-gruenden`): nur Admins von Team 1, mit `TEAM_CREATION=everyone` alle Konten.
+- **Verlassen/Entfernen** lässt das Konto bestehen; der letzte Admin kann nicht gehen. **Team löschen** verschiebt den Ordner nach `data/teams-deleted/`, nach 30 Tagen wird er endgültig entfernt. Team 1 ist nicht löschbar.
+- „Passwort vergessen“ geht an die Admins des Teams, bei Konten in mehreren Teams nur an Team 1 – ein Trainer darf nie an ein Konto kommen, das auch woanders gilt.
+- Push nennt das Team (Titel, `?team=`) nur bei Konten mit mehreren Teams.
+- **Rollen** (`team_roles`, `person_roles`): Trainer, Schatzmeister … frei benannt; einziges Recht ist `can_finance` (Strafen, Beiträge) über `requireFinance`. Admins dürfen das immer. Anlegen unter Einstellungen → Verein, vergeben unter Mitglieder.
+
 ### Google-Anmeldung
 - Freiwillig neben Passwort/Passkey. Server-Flow (Authorization Code + PKCE + nonce) in `src/services/googleOAuth.ts`, Routen `src/api/routes/googleAuth.ts` unter `/api/public/auth/google`. **Kein** Google-Skript im Browser – CSP bleibt deshalb unverändert.
 - Weiterleitungs-URI in der Google Cloud Console: `https://<domain>/api/public/auth/google/callback`.
@@ -80,9 +92,9 @@ Die API war urspr"unglich ein 1219-Zeilen-Monolith in `src/api/index.ts`. Sie wu
 ### Datenbank
 - SQLite via `better-sqlite3` mit WAL-Modus
 - **Eine Datenbankdatei pro Team** (`src/db/teams.ts`, Plan `docs/PLAN_TEAMS.md`): Team 1 (der ursprüngliche Verein) liegt in `data/data.db`, `data/photos`, `data/merch`; weitere unter `data/teams/<id>/` mit gleichem Aufbau.
-- `db` aus `src/db/index.ts` zeigt auf das Team der laufenden Anfrage und **wirft ohne Team-Kontext**. Nie auf Modulebene benutzen und Statements nie dort zwischenspeichern. API: Middleware `teamContext` (erste in `helpers.ts`), Hintergrundjobs: `forEachTeam`, Skripte/Tests: `runInTeam` oder `getTeamDb(id)`.
+- `db` aus `src/db/index.ts` zeigt auf das Team der laufenden Anfrage und **wirft ohne Team-Kontext**. Nie auf Modulebene benutzen und Statements nie dort zwischenspeichern. API: Middleware `teamContext` (`src/api/session.ts`), Hintergrundjobs: `forEachTeam`, Skripte/Tests: `runInTeam` oder `getTeamDb(id)`.
 - Bilder- und Backup-Ordner nur über `teamFilesDir()`/`teamBackupDir()`, nie `data/...` fest verdrahten.
-- Bis Etappe 4 gibt es nur Team 1; ein vom Browser genanntes Team darf erst mit Mitgliedschaftsprüfung gelten. Tests: `tests/teams.test.ts`.
+- Tests: `tests/teams.test.ts`, Trennung über HTTP `tests/multiTeam.test.ts` (**neue Bereiche der API dort in die Routenliste eintragen**).
 - Migrationen stehen in `src/db/schema.ts` (`initSchema`, läuft je Team beim Öffnen) und sind idempotent (try/catch mit `duplicate column name`-Check)
 - **Niemals** Schema-Dateien l"oschen oder Migrationen zur"uckdrehen ohne Backup
 
@@ -152,6 +164,9 @@ VAPID_PRIVATE_KEY=<VAPID Private Key>
 GOOGLE_CLIENT_ID=<Client-ID>
 GOOGLE_CLIENT_SECRET=<Client-Secret>
 
+# Optional – wer Teams gründen darf: leer = nur Admins von Team 1, everyone = alle Konten
+TEAM_CREATION=
+
 # Server
 PORT=3000
 NODE_ENV=production
@@ -187,9 +202,14 @@ Verkauft echte Artikel (Sticker, Anstecker, Shirts …); die App nimmt nur Beste
 - **Coins:** `src/lib/merchPricing.ts` (`calcOrder`, Client + Server, Server rechnet verbindlich mit DB-Preisen). Einstellungen in `system_settings`: `merch_coin_rate` (Coins pro €, Start 100), `merch_coin_max_percent` (Start 50), `merch_payment_hint`. Buchungen in `coin_transactions` (`earn_login`, `earn_checkin`, `spend_merch`, `refund_merch`).
 - **Alter virtueller Shop** (Themes, Titel, Banner, Mystery-Box, Tausch) ist entfernt; Gekauftes bleibt und lässt sich unter Profil → Ändern → „Darstellung“ wechseln (`GET /api/public/shop/owned`, `POST /api/public/shop/equip`). Alte Tabellen bleiben unangetastet.
 
-## Strafenkatalog & Strafen
+## Satzung: Regeln, Strafen, Beiträge
 
-Strikes (Punkte-Abmahnungen) sind abgeschafft. Stattdessen gibt es **Strafen**: ein Eintrag aus dem Strafenkatalog plus optional **entweder** eine **Sachstrafe** (Freitext, `in_kind_penalty`) **oder** eine **Geldstrafe** (`amount_cents`, 1 ct … 1.000 €; nie beides, `penaltyCatalogSchema` prüft das), **ohne Punkte**. Logik/Anzeige in `src/lib/penaltyCatalog.ts` (`penaltyKind`, `penaltyDetail`, `describePenalty`, `penaltyStatusLabel` – „Bezahlt“ statt „Erledigt“ bei Geld, `sumOpenMoney`), Baustein `src/components/PenaltyDetail.tsx`. Alte Freitexte, die nur ein Betrag mit € sind („10€“), wandelt `src/db/schema.ts` einmalig in `amount_cents` um (`parseEuroPenaltyText`; „10“ ohne € bleibt Text). Offene Summe: Reiter „Strafen“ (Admin) und „Noch zu zahlen“ in „Meine Strafen“. Alles liegt unter `/strafenkatalog` (`src/pages/PenaltyCatalog.tsx`), Reiter „Katalog“ | „Strafen“ (`Tabs swipeable`). Mitglieder sehen nur aktive Katalogeinträge, lesend, ohne Reiter – die Route ist absichtlich **nicht** `adminOnly` in `src/lib/navigation.ts`.
+Seite `/satzung` (`src/pages/SatzungPage.tsx`, Reiter in `src/components/satzung/`): Regeln · Strafen · Beiträge (die letzten beiden mit Kassenrecht) · Für mich (`?tab=meine`).
+- **Beiträge:** `dues` (Titel, Betrag, Fälligkeit) und `due_payments` je Mitglied `open`/`paid`/`waived`; Logik `src/services/duesService.ts`, API `/api/admin/dues`, eigene Sicht `/api/public/my-dues`. Erinnern höchstens einmal am Tag. Bezahlt wird außerhalb der App. Tests: `tests/dues.test.ts`.
+
+### Strafenkatalog & Strafen
+
+Strikes (Punkte-Abmahnungen) sind abgeschafft. Stattdessen gibt es **Strafen**: ein Eintrag aus dem Strafenkatalog plus optional **entweder** eine **Sachstrafe** (Freitext, `in_kind_penalty`) **oder** eine **Geldstrafe** (`amount_cents`, 1 ct … 1.000 €; nie beides, `penaltyCatalogSchema` prüft das), **ohne Punkte**. Logik/Anzeige in `src/lib/penaltyCatalog.ts` (`penaltyKind`, `penaltyDetail`, `describePenalty`, `penaltyStatusLabel` – „Bezahlt“ statt „Erledigt“ bei Geld, `sumOpenMoney`), Baustein `src/components/PenaltyDetail.tsx`. Alte Freitexte, die nur ein Betrag mit € sind („10€“), wandelt `src/db/schema.ts` einmalig in `amount_cents` um (`parseEuroPenaltyText`; „10“ ohne € bleibt Text). Offene Summe: Reiter „Strafen“ (Admin) und „Noch zu zahlen“ in „Meine Strafen“. Mitglieder sehen nur aktive Katalogeinträge, lesend – die Route ist absichtlich **nicht** `adminOnly` in `src/lib/navigation.ts`.
 - **Katalog:** Tabelle `penalty_catalog` (Titel eindeutig, `is_active` = „Sichtbar“, `sort_order`). Die alte Spalte `points` bleibt stehen, wird aber nicht mehr gelesen/geschrieben. Admin-CRUD `/api/admin/penalty-catalog` (`requireFullAdmin`, Audit `PENALTY_CATALOG_*`), Lesen `/api/public/penalty-catalog`; Logik `src/services/penaltyCatalogService.ts`.
 - **Vergeben** nur aus dem Katalog: Knopf „Vergeben“ an aktiven Einträgen → Sheet mit `MemberMultiSelect` (`src/components/MemberMultiSelect.tsx`), Aktion und Notiz optional. `POST /api/admin/penalties` → je Person In-App-Benachrichtigung + Push (`critical`, Kategorie `penalties`), Audit `PENALTY_ISSUED`.
 - **Tabelle `penalties`:** Titel + Sachstrafe/Betrag als **Snapshot** (spätere Katalogänderungen ändern vergebene Strafen nicht, `catalog_id` → `ON DELETE SET NULL`), Notiz verschlüsselt (`encrypt`), `status` `open` → `done` („Erledigt“) bzw. `revoked` („Aufheben“ bei Fehlvergabe), `resolved_at`/`resolved_by_admin_id`. `GET /api/admin/penalties?status=open|done|all`, `PATCH /api/admin/penalties/:id` (Audit `PENALTY_STATUS`). Logik `src/services/penaltyService.ts`, Schemas `issuePenaltySchema`/`penaltyStatusSchema`.
@@ -245,7 +265,7 @@ docker exec vereinsrunde-app node scripts/usage-report.js   # im laufenden Conta
 6. Als Mitglied in der App (Dashboard oder Aktionsseite) R"uckmeldung geben – es gibt keine öffentlichen Einladungslinks mehr; `/invite/<token>` leitet eingeloggt zur Aktion weiter
 7. Nachricht im Event posten
 8. In Umfrage abstimmen
-9. Strafenkatalog: als Admin Eintrag anlegen → „Vergeben“ an ein Test-Mitglied → als Mitglied Hinweis „Offene Strafe“ auf dem Dashboard und „Meine Strafen“ im Profil prüfen → als Admin im Reiter „Strafen“ „Erledigt“ (Test-Strafe danach über „Aufheben“ entfernen)
+9. Satzung: als Admin Eintrag anlegen → „Vergeben“ an ein Test-Mitglied → als Mitglied Hinweis „Offene Strafe“ auf dem Dashboard und „Meine Strafen“ im Profil prüfen → als Admin im Reiter „Strafen“ „Erledigt“ (Test-Strafe danach über „Aufheben“ entfernen)
 10. Club-Hub: Testartikel bestellen (mit Coins) → als Admin unter `/shop` Reiter „Bestellungen“ Sammelbestellung abschließen → „Ware ist da“ → auf der Aktionsseite bezahlt/abgeholt abhaken (Testbestellung danach stornieren)
 11. Navigation: Seitenmenü als Mitglied (App + Ich) und als Admin (+ Orga-Übersicht); `/orga` lädt, alter Link `/stats` landet in der Statistik
 12. Mobile-Ansicht pr"ufen (Zoom, Touch-Targets)

@@ -7,6 +7,7 @@ import PageHeader from '../components/ui/PageHeader';
 import Button, { ButtonLink } from '../components/ui/Button';
 import { Input } from '../components/ui/Field';
 import { useQrScanner } from '../hooks/useQrScanner.ts';
+import { DEFAULT_TEAM_ID } from '../lib/teamSelection.ts';
 import { parseCheckinPayload, type CheckinPayload } from '../lib/checkinQr.ts';
 import { enqueueCheckin } from '../lib/offlineCheckin.ts';
 import { cn } from '../lib/utils';
@@ -86,6 +87,7 @@ export default function CheckinScanner() {
       eventId: payload.eventId,
       token: payload.token,
       queuedAt: new Date().toISOString(),
+      team: payload.team ?? DEFAULT_TEAM_ID,
     });
     setStatus('queued');
     setMessage('Wird automatisch nachgemeldet, sobald wieder Internet da ist.');
@@ -118,7 +120,7 @@ export default function CheckinScanner() {
       try {
         res = await fetch(`/api/public/events/${payload.eventId}/checkin`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'X-Team': payload.team ?? DEFAULT_TEAM_ID },
           body: JSON.stringify({ token: payload.token })
         });
       } catch {

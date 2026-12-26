@@ -2,7 +2,7 @@
  * Check-in-QR-Payload auswerten (Admin-Scanner `/checkin`).
  *
  * Der QR-Code (Event-QR vom Admin bzw. persönlicher Einladungslink) kodiert
- * immer die volle URL `<origin>/checkin/<eventId>?token=<token>`. Kamera-Scan
+ * immer die volle URL `<origin>/checkin/<eventId>?token=<token>&team=<team>`. Kamera-Scan
  * und manuelles Eingabefeld laufen beide über diese Funktion — gleiche
  * Validierung, gleiche Fehlermeldungen.
  */
@@ -10,6 +10,8 @@
 export interface CheckinPayload {
   eventId: number;
   token: string;
+  /** Team der Aktion; fehlt nur in alten Codes (= erstes Team). */
+  team?: string;
 }
 
 export function parseCheckinPayload(raw: string): CheckinPayload {
@@ -36,5 +38,6 @@ export function parseCheckinPayload(raw: string): CheckinPayload {
     throw new Error('Ungültige Event-ID im QR-Code.');
   }
 
-  return { eventId: Number(eventIdStr), token };
+  const team = parsedUrl.searchParams.get('team');
+  return { eventId: Number(eventIdStr), token, ...(team && { team }) };
 }

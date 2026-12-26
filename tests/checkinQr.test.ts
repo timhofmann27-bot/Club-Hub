@@ -15,6 +15,11 @@ test('checkinQr: Event-URL → eventId + Token', () => {
   assert.deepEqual(payload, { eventId: 42, token: 'abc123' });
 });
 
+test('checkinQr: Team aus dem Code', () => {
+  const payload = parseCheckinPayload('https://orga.example.de/checkin/42?token=abc123&team=a1b2');
+  assert.deepEqual(payload, { eventId: 42, token: 'abc123', team: 'a1b2' });
+});
+
 test('checkinQr: Leerzeichen am Rand werden ignoriert', () => {
   const payload = parseCheckinPayload('  https://orga.example.de/checkin/7?token=t  \n');
   assert.deepEqual(payload, { eventId: 7, token: 't' });

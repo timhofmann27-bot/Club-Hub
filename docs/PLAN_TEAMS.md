@@ -1,6 +1,6 @@
 # Plan: Erst Konto, dann Team
 
-Stand: 26.12.2026 · Etappe 1 bis 3 sind live, 4 und 5 sind offen.
+Stand: 26.12.2026 · Etappe 1 bis 4 sind live, 5 ist offen.
 
 ## Ziel
 
@@ -93,7 +93,14 @@ So gebaut:
 Dazu die **Mannschaftssatzung** (baut auf Strafenkatalog und Strafen auf):
 - *Beiträge:* Betrag und Fälligkeit festlegen, je Mitglied „offen“ oder „bezahlt“, Übersicht, wer noch zahlen muss. Die App hält das nur fest, bezahlt wird außerhalb.
 - *Strafen:* gibt es schon. Neu ist eine Vorlage, zum Beispiel zu spät, nicht abgesagt, keine Präsentationskleidung beim Spiel.
-- *Rollen:* Mitgliedern Funktionen wie Trainer, Schatzmeister oder Jugendbetreuer geben. Offen ist, ob eine Rolle nur angezeigt wird oder auch Rechte bekommt (etwa: Schatzmeister darf Beiträge und Strafen abhaken, ohne Admin zu sein).
+- *Rollen:* Mitgliedern Funktionen wie Trainer, Schatzmeister oder Jugendbetreuer geben. Eine Rolle kann das Kassenrecht bekommen: Strafen und Beiträge verwalten, ohne Admin zu sein.
+
+So gebaut:
+- Teams gründen darf zurzeit nur der Betreiber (Admin von Team 1); `TEAM_CREATION=everyone` öffnet es für alle.
+- Einladungen bleiben in der Datenbank des Teams, der Server sucht den Code über alle Teams.
+- Entfernt ein Admin ein Mitglied, bleibt dessen Konto bestehen.
+- „Passwort vergessen“ beantwortet bei Konten in mehreren Teams nur der Betreiber. E-Mail-Versand fehlt weiterhin.
+- Gelöschte Teams bleiben 30 Tage in `data/teams-deleted/`.
 
 *Fertig, wenn:* offline gegebene Zusagen nach einem Teamwechsel im richtigen Team landen.
 

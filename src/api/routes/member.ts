@@ -1648,7 +1648,7 @@ publicRouter.get('/checkin-qr', async (req: any, res) => {
     // Origin IMMER aus Request-Header ableiten – nie aus Query-Param
     // (verhindert SSRF/Phishing-QR über ?origin=https://evil.com)
     const origin = `${req.protocol}://${req.get('host')}`;
-    const checkinUrl = `${origin.replace(/\/$/, '')}/checkin/${eventId}?token=${encodeURIComponent(token)}${team === DEFAULT_TEAM_ID ? '' : `&team=${encodeURIComponent(team)}`}`;
+    const checkinUrl = `${origin.replace(/\/$/, '')}/checkin/${eventId}?token=${encodeURIComponent(token)}&team=${encodeURIComponent(team)}`;
 
     if (format === 'svg') {
       const svg = await QRCode.toString(checkinUrl, {
