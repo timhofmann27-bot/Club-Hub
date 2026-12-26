@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import type { EventTypeDef } from '../../lib/eventTypes.ts';
+import { approveRegistration, deletePerson, RegistrationError } from '../../services/registrationService.ts';
 import { saveEventTypes } from '../../services/eventTypeService.ts';
 import { describePenalty } from '../../lib/penaltyCatalog.ts';
 import { db, encrypt, decrypt } from '../../db/index.ts';
@@ -779,7 +780,7 @@ adminRouter.put('/persons/:id', requireFullAdmin, (req, res) => {
   }
 });
 adminRouter.delete('/persons/:id', requireFullAdmin, (req, res) => {
-  db.prepare('DELETE FROM persons WHERE id = ?').run(req.params.id);
+  deletePerson(db, req.params.id);
   res.json({ success: true });
 });
 
@@ -1411,31 +1412,13 @@ adminRouter.delete('/events/:id/messages/:msgId', (req, res) => {
 
 adminRouter.put('/registration-requests/:id/approve', requireFullAdmin, (req, res) => {
   try {
-    const code = crypto.randomBytes(32).toString('hex').toUpperCase();
-    const request = db.prepare('SELECT * FROM registration_requests WHERE id = ?').get(req.params.id) as any;
-
-    if (!request) {
-      return res.status(404).json({ error: 'Anfrage nicht gefunden' });
-    }
-
-    // Create person from the approved request
-    const requestedUsername = normalizeLoginIdentifier(request.username || request.name.toLowerCase().replace(/\s+/g, '.'));
-    if (!isPersonLoginIdentifierAvailable(db, request.name) || !isPersonLoginIdentifierAvailable(db, requestedUsername)) {
-      return res.status(409).json({ error: 'Benutzername oder Anzeigename bereits vergeben' });
-    }
-    const personInfo = db.prepare('INSERT INTO persons (name, username, email) VALUES (?, ?, ?)').run(
-      request.name,
-      requestedUsername,
-      request.email ? encrypt(request.email) : null
-    );
-    const personId = personInfo.lastInsertRowid;
-
-    db.prepare("UPDATE registration_requests SET status = 'approved', code = ?, person_id = ? WHERE id = ?").run(code, personId, req.params.id);
-
-    logAudit('admin', req.admin.id, 'REGISTRATION_APPROVED', { request_id: req.params.id, name: request.name, person_id: personId }, req.ip);
+    const { code, personId, name } = approveRegistration(db, req.params.id, encrypt);
+    logAudit('admin', req.admin.id, 'REGISTRATION_APPROVED', { request_id: req.params.id, name, person_id: personId }, req.ip);
     res.json({ success: true, code, person_id: personId });
   } catch (e: any) {
-    res.status(400).json({ error: 'Fehler beim Genehmigen' });
+    if (e instanceof RegistrationError) return res.status(e.status).json({ error: e.message });
+    console.error('[registration] approve failed:', e);
+    res.status(500).json({ error: 'Fehler beim Genehmigen' });
   }
 });
 

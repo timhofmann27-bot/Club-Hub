@@ -438,6 +438,25 @@ try {
   }
 }
 
+// Zugangsanfrage → angelegte Person. Die Spalte fehlte bisher: Das Genehmigen
+// legte die Person an, brach dann ab und meldete beim nächsten Versuch
+// „bereits vergeben“. Solche halben Freigaben einmalig wieder zuordnen.
+try {
+  db.exec('ALTER TABLE registration_requests ADD COLUMN person_id INTEGER');
+  db.exec(`
+    UPDATE registration_requests SET person_id = (
+      SELECT p.id FROM persons p
+      WHERE p.name = registration_requests.name
+        AND p.username = REPLACE(LOWER(registration_requests.name), ' ', '.')
+        AND p.password_hash IS NULL
+        AND p.created_at >= registration_requests.created_at
+      ORDER BY p.id LIMIT 1
+    ) WHERE status = 'pending' AND person_id IS NULL
+  `);
+} catch (e: any) {
+  if (!String(e?.message).includes('duplicate column name')) console.error('Error adding registration_requests.person_id:', e);
+}
+
 // Add Google OAuth columns (migration)
 // SQLite erlaubt kein UNIQUE bei ADD COLUMN – die frühere Fassung
 // („google_id TEXT UNIQUE“) schlug deshalb immer still fehl, die Spalte gab es

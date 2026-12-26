@@ -1,4 +1,6 @@
 import type { Database } from 'better-sqlite3';
+import crypto from 'node:crypto';
+import { normalizeLoginIdentifier } from '../lib/authIdentifiers.ts';
 import { isPersonLoginIdentifierAvailable } from '../lib/loginLookup.ts';
 
 /**
@@ -21,6 +23,43 @@ export type RegistrationTicket =
 export type Credentials = { passwordHash: string } | { googleId: string; googleEmail: string | null };
 
 const TAKEN = 'Benutzername oder Anzeigename bereits vergeben';
+
+/** Gibt eine Zugangsanfrage frei: Person anlegen und Schlüssel erzeugen – ganz oder gar nicht. */
+export function approveRegistration(db: Database, requestId: number | string, encrypt: (text: string) => string) {
+  return db.transaction(() => {
+    const request = db.prepare('SELECT * FROM registration_requests WHERE id = ?').get(requestId) as any;
+    if (!request) throw new RegistrationError(404, 'Anfrage nicht gefunden');
+    if (request.status === 'approved') throw new RegistrationError(409, 'Anfrage wurde bereits genehmigt');
+
+    let personId: number | null = request.person_id
+      ? (db.prepare('SELECT id FROM persons WHERE id = ? AND password_hash IS NULL AND google_id IS NULL AND deleted_at IS NULL')
+        .get(request.person_id) as { id: number } | undefined)?.id ?? null
+      : null;
+    if (!personId) {
+      const username = normalizeLoginIdentifier(request.name.toLowerCase().replace(/\s+/g, '.'));
+      if (!isPersonLoginIdentifierAvailable(db as any, request.name) || !isPersonLoginIdentifierAvailable(db as any, username)) {
+        throw new RegistrationError(409, TAKEN);
+      }
+      personId = Number(db.prepare('INSERT INTO persons (name, username, email) VALUES (?, ?, ?)')
+        .run(request.name, username, request.email ? encrypt(request.email) : null).lastInsertRowid);
+    }
+
+    const code = crypto.randomBytes(32).toString('hex').toUpperCase();
+    db.prepare("UPDATE registration_requests SET status = 'approved', code = ?, person_id = ? WHERE id = ?").run(code, personId, request.id);
+    return { code, personId, name: request.name as string };
+  })();
+}
+
+/**
+ * Mitglied löschen. Ein noch offener Registrierungslink aus der Freigabe
+ * verfällt mit – sonst käme die Person darüber sofort wieder herein.
+ */
+export function deletePerson(db: Database, personId: number | string): void {
+  db.transaction(() => {
+    db.prepare("UPDATE registration_requests SET status = 'rejected', code = NULL, person_id = NULL WHERE person_id = ?").run(personId);
+    db.prepare('DELETE FROM persons WHERE id = ?').run(personId);
+  })();
+}
 
 /** Prüft Schlüssel und Namen. Wirft RegistrationError. */
 export function findRegistration(db: Database, code: string, username: string): RegistrationTicket {
