@@ -11,8 +11,12 @@ test('Zugangsanfrage genehmigen, auch nach früher abgebrochener Freigabe', asyn
   Object.assign(process.env, {
     ADMIN_PASSWORD: 'TemporaryFixturePassword1!', JWT_SECRET: 'isolated-test-session-secret-not-for-production',
   });
-  const { approveRegistration: approve, findRegistration, finishRegistration, deletePerson } = await import('../src/services/registrationService.ts');
+  const { approveRegistration: approve, joinTeam: join, previewInvite, deletePerson } = await import('../src/services/registrationService.ts');
   const approveRegistration = (database: any, id: number) => approve(database, id, (text) => `verschlüsselt:${text}`);
+
+  const { runInTeam } = await import('../src/db/teams.ts');
+  const { createAccount } = await import('../src/services/accountService.ts');
+  const joinTeam = (username: string, code: string) => runInTeam('1', () => join(createAccount(username, null, { passwordHash: 'hash' }), code));
 
   // Stand der Live-Datenbank nachstellen: Spalte fehlt, Person ist schon da.
   const { getTeamDb } = await import('../src/db/index.ts');
@@ -34,7 +38,7 @@ test('Zugangsanfrage genehmigen, auch nach früher abgebrochener Freigabe', asyn
   assert.equal(personId, left);
   assert.equal(db.prepare("SELECT COUNT(*) n FROM persons WHERE name = 'Max Mustermann'").get().n, 1);
   assert.throws(() => approveRegistration(db, max), /bereits genehmigt/);
-  finishRegistration(db, findRegistration(db, code, 'maxi'), 'maxi', { passwordHash: 'hash' });
+  assert.deepEqual(joinTeam('maxi', code).personId, left);
   assert.equal(db.prepare('SELECT username FROM persons WHERE id = ?').get(left).username, 'maxi');
 
   const request = (name: string) => Number(db.prepare('INSERT INTO registration_requests (name) VALUES (?)').run(name).lastInsertRowid);
@@ -44,7 +48,7 @@ test('Zugangsanfrage genehmigen, auch nach früher abgebrochener Freigabe', asyn
   const gone = approveRegistration(db, request('Paul Weg'));
   deletePerson(db, gone.personId);
   assert.equal(db.prepare("SELECT COUNT(*) n FROM persons WHERE name = 'Paul Weg'").get().n, 0);
-  assert.throws(() => findRegistration(db, gone.code, 'paul'), /nicht genehmigter/);
+  assert.throws(() => runInTeam('1', () => previewInvite(gone.code)), /gibt es nicht/);
 
   // Ein bestehendes Mitglied mit gleichem Namen wird nie übernommen.
   const taken = request('Max Mustermann');

@@ -18,6 +18,8 @@ export default function Login() {
   const [searchParams] = useSearchParams();
   const googleEnabled = useGoogleEnabled();
   const googleResult = searchParams.get('google');
+  // Von einem Einladungs-Link: nach dem Anmelden dort weiter.
+  const inviteCode = searchParams.get('code');
   const [username, setUsername] = useState(searchParams.get('username') || '');
   const [password, setPassword] = useState('');
   const [temp2faToken, setTemp2faToken] = useState<string | null>(null);
@@ -102,7 +104,8 @@ export default function Login() {
     // Voll-Seiten-Ladung in den Haupt-Bundle: Der schlanke Login-Entry hat
     // keine weiteren Routen — nach erfolgreichem Login lädt der Browser die
     // App-Shell mit der frischen Session.
-    window.location.href = searchParams.get('weiter') === 'konto-loeschen' ? '/einstellungen?tab=konto' : '/';
+    window.location.href = inviteCode ? `/beitreten/${encodeURIComponent(inviteCode)}`
+      : searchParams.get('weiter') === 'konto-loeschen' ? '/einstellungen?tab=konto' : '/';
   };
 
   useEffect(() => {
@@ -153,10 +156,11 @@ export default function Login() {
   };
 
   /** Nach Passwort bzw. 2FA-Code: Sitzung merken und in die App wechseln. */
-  const finishLogin = async (token?: string) => {
+  const finishLogin = async ({ token, hasTeam }: { token?: string; hasTeam?: boolean }) => {
     if (token) storeSessionToken(token);
     await refetch();
-    await offerPasskeyEnrollment(normalizeLoginIdentifier(username || getLastWebAuthnUsername()));
+    // Ohne Team kommt erst der Beitritt; Fingerabdruck geht danach in den Einstellungen.
+    if (hasTeam !== false) await offerPasskeyEnrollment(normalizeLoginIdentifier(username || getLastWebAuthnUsername()));
     toast.success('Erfolgreich angemeldet');
     postLoginRedirect();
   };
@@ -179,7 +183,7 @@ export default function Login() {
       else if (data.twoFactorRequired) {
         setTemp2faToken(data.tempToken);
         toast.success('Code aus der Authenticator-App erforderlich');
-      } else await finishLogin(data.token);
+      } else await finishLogin(data);
     } catch {
       toast.error('Netzwerkfehler');
     } finally {
@@ -200,7 +204,7 @@ export default function Login() {
 
       if (res.ok) {
         const data = await res.json().catch(() => ({}));
-        await finishLogin(data.token);
+        await finishLogin(data);
       } else {
         const data = await res.json().catch(() => ({}));
         toast.error(data.error || 'Verifizierung fehlgeschlagen');
@@ -341,7 +345,7 @@ export default function Login() {
             )}
 
             {googleEnabled && (
-              <GoogleButton disabled={isLoading} onClick={() => startGoogleLogin({ weiter: searchParams.get('weiter') })}>
+              <GoogleButton disabled={isLoading} onClick={() => startGoogleLogin({ code: inviteCode ?? undefined, weiter: searchParams.get('weiter') })}>
                 Mit Google anmelden
               </GoogleButton>
             )}
@@ -351,8 +355,8 @@ export default function Login() {
 
       <div className="mt-6">
         <p className="bc-label mb-3">Noch kein Konto</p>
-        <ButtonLink to="/register" variant="secondary" block>
-          Registrieren
+        <ButtonLink to={inviteCode ? `/register?code=${encodeURIComponent(inviteCode)}` : "/register"} variant="secondary" block>
+          Konto anlegen
         </ButtonLink>
         <ButtonLink to="/datenschutz" variant="ghost" size="sm" block className="mt-3">
           Datenschutzerklärung

@@ -15,7 +15,7 @@ export const apiRouter = Router();
 // Zuerst das Team festlegen: Alles danach greift über `db` darauf zu.
 apiRouter.use(teamContext);
 
-export { JWT_SECRET, isProd, requireAuth, requirePersonAuth, requireFullAdmin, resolveSession, issueSession, clearSessionCookies, revokeRequestTokens } from './session.ts';
+export { JWT_SECRET, isProd, requireAccount, requireAuth, requirePersonAuth, requireFullAdmin, resolveSession, issueSession, clearSessionCookies, revokeRequestTokens } from './session.ts';
 
 // Request ID middleware for tracing
 apiRouter.use((req: any, res: any, next: any) => {
@@ -213,7 +213,9 @@ export const webAuthnOptionsLimiter = rateLimit({
 
 export const registrationLimiter = rateLimit({
   windowMs: 60 * 60 * 1000, // 1 hour
-  max: 5, // Limit each IP to 5 registration requests per hour
+  // Nur gelungene zählen: Eine ganze Mannschaft meldet sich im selben WLAN an.
+  max: 30,
+  skipFailedRequests: true,
   message: { error: 'Zu viele Registrierungsversuche. Bitte in einer Stunde erneut versuchen.' },
   standardHeaders: true,
   legacyHeaders: false,

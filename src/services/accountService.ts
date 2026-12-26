@@ -9,6 +9,7 @@ import { isPersonLoginIdentifierAvailable } from '../lib/loginLookup.ts';
 export interface Account {
   id: number;
   username: string;
+  display_name: string | null;
   password_hash: string | null;
   former_password_hash: string | null;
   google_id: string | null;
@@ -68,14 +69,39 @@ export const resetFailedLogins = (accountId: number) =>
   run('UPDATE accounts SET failed_login_attempts = 0, locked_until = NULL WHERE id = ?', accountId);
 
 /**
- * Darf ein Mitglied so heißen? Im Team darf kein anderer den Namen als
- * Anzeige- oder Benutzernamen haben, und er darf nirgends ein fremder
- * Anmeldename sein.
+ * Darf ein Mitglied so heißen? Nur das Team zählt: Ein Konto kann sich jeder
+ * anlegen und darf damit keinem Team einen Namen wegnehmen. Ob ein ANMELDEname
+ * frei ist, prüfen `isLoginNameFree` und `changeLoginName`.
  */
 export function isMemberNameFree(name: string, personId?: number): boolean {
-  return isPersonLoginIdentifierAvailable(db as any, name, personId)
-    && isLoginNameFree(name, personId ? accountOfPerson(personId)?.id : undefined);
+  return isPersonLoginIdentifierAvailable(db as any, name, personId);
 }
+
+export type Credentials = { passwordHash: string } | { googleId: string; googleEmail: string | null };
+
+/** Neues Konto ohne Team. */
+export function createAccount(username: string, displayName: string | null, credentials: Credentials): number {
+  if (!isLoginNameFree(username)) throw new LoginNameTakenError('Benutzername bereits vergeben');
+  const google = 'googleId' in credentials ? credentials : null;
+  return Number(getAccountsDb().prepare(`
+    INSERT INTO accounts (username, username_key, display_name, password_hash, google_id, google_email) VALUES (?, ?, ?, ?, ?, ?)
+  `).run(username, canonicalizeLoginIdentifier(username), displayName, 'passwordHash' in credentials ? credentials.passwordHash : null,
+    google?.googleId ?? null, google?.googleEmail ?? null).lastInsertRowid);
+}
+
+/** Konto wird Mitglied im aktuellen Team; `personId` ist das Profil dazu. */
+export function addMembership(accountId: number, personId: number, name: string): void {
+  getAccountsDb().transaction(() => {
+    run('INSERT OR IGNORE INTO teams (id) VALUES (?)', currentTeamId());
+    run('INSERT INTO memberships (account_id, team_id, person_id) VALUES (?, ?, ?)', accountId, currentTeamId(), personId);
+    mirrorCredentials(accountId);
+    followDisplayName(personId, '', name);
+  })();
+}
+
+/** Konto ohne Team löschen. Mit Team führt der Weg über das Profil (accountDeletion.ts). */
+export const deleteTeamlessAccount = (accountId: number): boolean =>
+  run('DELETE FROM accounts WHERE id = ? AND NOT EXISTS (SELECT 1 FROM memberships WHERE account_id = ?)', accountId, accountId) === 1;
 
 /** Der Anzeigename gilt auch beim Anmelden – nach dem Umbenennen der neue. */
 export function followDisplayName(personId: number, previous: string, name: string): void {

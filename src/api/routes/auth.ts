@@ -1,5 +1,4 @@
 import { Router } from 'express';
-import crypto from 'crypto';
 import { z } from 'zod';
 import jwt from 'jsonwebtoken';
 import QRCode from 'qrcode';
@@ -8,13 +7,15 @@ import bcrypt from '../bcryptCompat.ts';
 import { db } from '../../db/index.ts';
 import { getAccountsDb } from '../../db/accounts.ts';
 import { getWebAuthnContext, getPlatformAuthenticatorSelection } from '../../lib/webauthnServer.ts';
-import { JWT_SECRET, clearSessionCookies, generateSecretBase32, isSuspiciousIP, issueSession, logAudit, loginLimiter, requireAuth, revokeRequestTokens, verifyTOTP, webAuthnOptionsLimiter } from '../helpers.ts';
+import { JWT_SECRET, clearSessionCookies, generateSecretBase32, isSuspiciousIP, issueSession, logAudit, loginLimiter, requireAccount, requireAuth, resolveSession, revokeRequestTokens, verifyTOTP, webAuthnOptionsLimiter } from '../helpers.ts';
 import { accountSettingsSchema, loginSchema } from '../schemas.ts';
 import { buildLoginRateLimitKey, buildTwoFactorRateLimitKey, normalizeLoginIdentifier } from '../../lib/authIdentifiers.ts';
 import {
-  LoginNameTakenError, changeLoginName, findAccountForLogin, getAccount, isLocked, isMemberNameFree, passwordMatches,
+  LoginNameTakenError, changeLoginName, deleteTeamlessAccount, findAccountForLogin, getAccount, isLocked, isMemberNameFree, passwordMatches,
   personOfAccount, registerFailedLogin, resetFailedLogins, setPassword, setTotpSecret, type Account,
 } from '../../services/accountService.ts';
+
+import { createInviteCode, joinRequestStatus } from '../../services/registrationService.ts';
 
 export const authRouter = Router();
 
@@ -63,7 +64,7 @@ export async function handleLogin(req: any, res: any) {
       return res.status(401).json({ error: genericLoginError });
     };
     const matches = await passwordMatches(account, password);
-    if (!account || !account.password_hash || !personOfAccount(account.id)) return fail('user_not_found_or_no_password');
+    if (!account || !account.password_hash) return fail('user_not_found_or_no_password');
     if (isLocked(account)) return fail('account_locked');
     if (!matches) return fail(registerFailedLogin(account) ? 'account_locked_after_attempts' : 'invalid_password');
 
@@ -231,7 +232,7 @@ authRouter.post('/webauthn/login/verify', loginLimiter, async (req, res) => {
     const account = findAccountForLogin(username);
     const stored = getAccountsDb().prepare('SELECT * FROM passkeys WHERE id = ? AND account_id = ?')
       .get(String(req.body?.response?.id ?? ''), account?.id ?? 0) as { id: string; public_key: string; counter: number; transports: string | null } | undefined;
-    if (!account || !stored || !personOfAccount(account.id)) {
+    if (!account || !stored) {
       return res.status(401).json({ error: 'Der Fingerabdruck passt nicht zu diesem Benutzer.' });
     }
     if (!consumeChallenge(account.id, challenge, 'authentication')) {
@@ -272,7 +273,22 @@ export function handleLogout(req: any, res: any) {
 }
 authRouter.post('/logout', handleLogout);
 
-authRouter.get('/check', requireAuth, (req: any, res) => {
+authRouter.get('/check', (req: any, res, next) => {
+  if (resolveSession(req)) return next();
+  // Angemeldet, aber in keinem Team: Die App zeigt „Team beitreten“.
+  requireAccount(req, res, () => {
+    const account = getAccount(req.account.id)!;
+    res.json({
+      user: null,
+      account: {
+        username: account.username,
+        name: account.display_name || account.username,
+        hasPassword: !!account.password_hash,
+        joinRequest: joinRequestStatus(account.id),
+      },
+    });
+  });
+}, requireAuth, (req: any, res) => {
   const person = db.prepare('SELECT avatar_url, equipped_theme, sync_token FROM persons WHERE id = ?').get(req.person.id) as any;
   const admin = req.role === 'admin' ? db.prepare('SELECT avatar_url FROM admin_users WHERE id = ?').get(req.admin.id) as any : null;
   res.json({
@@ -292,6 +308,22 @@ authRouter.get('/account', requireAuth, (req: any, res) => {
   const account = getAccount(req.account.id)!;
   res.setHeader('Cache-Control', 'no-store');
   res.json({ username: account.username, hasPassword: !!account.password_hash, twoFactorEnabled: !!account.totp_secret });
+});
+
+/** Konto ohne Team löschen. Mitglieder löschen es über ihr Profil (DELETE /api/public/profile). */
+authRouter.delete('/account', requireAccount, async (req: any, res) => {
+  const parsed = z.object({ password: z.string().max(200).optional(), confirm: z.string().max(20) }).safeParse(req.body);
+  if (!parsed.success || parsed.data.confirm.trim().toUpperCase() !== 'LÖSCHEN') {
+    return res.status(400).json({ error: 'Bitte zur Bestätigung LÖSCHEN eintippen.' });
+  }
+  const account = getAccount(req.account.id)!;
+  if (account.password_hash && !(await passwordMatches(account, parsed.data.password ?? ''))) {
+    return res.status(401).json({ error: 'Passwort ist falsch.' });
+  }
+  if (!deleteTeamlessAccount(account.id)) return res.status(409).json({ error: 'Du bist noch in einem Team. Lösche dein Konto in den Einstellungen.' });
+  revokeRequestTokens(req);
+  clearSessionCookies(res);
+  res.json({ success: true });
 });
 
 interface AccountChange { username?: string; currentPassword?: string; newPassword?: string }
@@ -379,14 +411,15 @@ authRouter.get('/invites', requireAuth, (req: any, res) => {
 authRouter.post('/invite', requireAuth, (req: any, res) => {
   if (req.role !== 'admin') return res.status(403).json({ error: 'Nur für Administratoren.' });
   try {
-    const { role, maxUses } = z.object({
+    const { role, maxUses, needsApproval } = z.object({
       role: z.enum(['admin', 'member']).default('member'),
       maxUses: z.number().int().min(1).max(100).default(5),
+      needsApproval: z.boolean().default(false),
     }).parse(req.body);
-    const code = crypto.randomBytes(12).toString('base64url').replace(/[^a-zA-Z0-9]/g, '').slice(0, 16).toUpperCase();
+    const code = createInviteCode();
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
-    const info = db.prepare('INSERT INTO invites (code, role, max_uses, expires_at, created_by) VALUES (?, ?, ?, ?, ?)')
-      .run(code, role, maxUses, expiresAt, req.admin.username);
+    const info = db.prepare('INSERT INTO invites (code, role, max_uses, expires_at, created_by, needs_approval) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(code, role, maxUses, expiresAt, req.admin.username, needsApproval ? 1 : 0);
     const invite = db.prepare('SELECT * FROM invites WHERE id = ?').get(info.lastInsertRowid);
     logAudit('admin', req.admin.id, 'INVITE_CREATED', { code, role, maxUses }, req.ip);
     res.json(invite);

@@ -7,10 +7,9 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { z } from 'zod';
-import { JWT_SECRET, logAudit, requireAuth, requirePersonAuth, awardXP, calculateAchievementsForPerson, calculateAchievementProgress, awardXPOnce, HAS_APP_ACCOUNT_SQL, levelsEnabled, revokeRequestTokens, clearSessionCookies, issueSession, resolveSession, encrypt as helperEncrypt, decrypt as helperDecrypt, apiRouter, loginLimiter, geocodeLocation } from '../helpers.ts';
+import { JWT_SECRET, logAudit, requireAuth, requirePersonAuth, awardXP, calculateAchievementsForPerson, calculateAchievementProgress, awardXPOnce, HAS_APP_ACCOUNT_SQL, levelsEnabled, revokeRequestTokens, clearSessionCookies, issueSession, resolveSession, encrypt as helperEncrypt, decrypt as helperDecrypt, apiRouter, loginLimiter, registrationLimiter, geocodeLocation } from '../helpers.ts';
 import { adminRouter } from './admin.ts';
 import { handleLogin, handleLogout, updateAccount } from './auth.ts';
-import { importTeamAccounts, isLoginNameFree } from '../../db/accounts.ts';
 import { accountOfPerson, changeLoginName, followDisplayName, isMemberNameFree, LoginNameTakenError, passwordMatches, removeMembership } from '../../services/accountService.ts';
 import { normalizeLoginIdentifier } from '../../lib/authIdentifiers.ts';
 import { LOGIN_REWARD_COINS, LOGIN_REWARD_XP, CHECKIN_REWARD_COINS, CHECKIN_REWARD_XP } from '../../lib/coinRewards.ts';
@@ -18,7 +17,7 @@ import { sendNotificationToAll, sendNotificationToPerson, pushToLinkedAdmins } f
 import { readEventTypes } from '../../services/eventTypeService.ts';
 import { eventTypeKeySchema, shopItemIdSchema, sanitizeText, strongPassword, registerWithCodeSchema, respondSchema, datePollVoteSchema, messageSchema, boardPostSchema, BOARD_CATEGORIES } from '../schemas.ts';
 import { detectImageMagic, readBodyAsBuffer } from '../uploads.ts';
-import { findRegistration, finishRegistration, RegistrationError } from '../../services/registrationService.ts';
+import { register } from './join.ts';
 import { deletePersonAccount, AccountDeletionError } from '../../services/accountDeletion.ts';
 import { listPenaltyCatalog } from '../../services/penaltyCatalogService.ts';
 import { listOwnPenalties } from '../../services/penaltyService.ts';
@@ -833,31 +832,8 @@ publicRouter.post('/registration-request', (_req, res) => {
   res.status(410).json({ error: 'Zugangsanfragen gibt es nicht mehr. Bitte frag deinen Verein nach einem Einladungs-Link.' });
 });
 
-publicRouter.post('/register', async (req, res) => {
-  try {
-    const { code, username, password } = registerWithCodeSchema.parse(req.body);
-    // Erst prüfen, dann hashen: Ohne gültigen Schlüssel keine teure bcrypt-Runde.
-    if (!isLoginNameFree(username)) throw new RegistrationError(409, 'Benutzername oder Anzeigename bereits vergeben');
-    const ticket = findRegistration(db, code, username);
-    const passwordHash = await bcrypt.hash(password, 14);
-    const { personId, notice } = finishRegistration(db, ticket, username, { passwordHash });
-
-    importTeamAccounts(db as any, currentTeamId());
-    issueSession(res, accountOfPerson(personId)!.id);
-    pushToLinkedAdmins({
-      title: 'Neues Mitglied registriert',
-      body: notice,
-      url: '/persons',
-    }).catch((err) => console.error('[push] admin register', err));
-    res.json({ success: true });
-  } catch (e: any) {
-    if (e instanceof RegistrationError) return res.status(e.status).json({ error: e.message });
-    if (e.code === 'SQLITE_CONSTRAINT_UNIQUE') {
-      return res.status(400).json({ error: 'Benutzername ist bereits vergeben' });
-    }
-    res.status(400).json({ error: e.errors?.[0]?.message || 'Ungültige Eingabedaten' });
-  }
-});
+publicRouter.post('/register', registrationLimiter, (req, res) =>
+  register(req, res, registerWithCodeSchema.safeParse(req.body), 'password', async ({ password }) => ({ passwordHash: await bcrypt.hash(password, 14) })));
 
 // Früher die Mitglieder-Anmeldung. Ältere, zwischengespeicherte Clients nutzen sie noch.
 publicRouter.post('/login', loginLimiter, handleLogin);

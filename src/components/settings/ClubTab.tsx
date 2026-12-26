@@ -14,11 +14,12 @@ import { useAuth } from '../../contexts/AuthContext';
 
 /**
  * Reiter „Verein“ (nur Admins): alles, was für den ganzen Verein gilt –
- * Terminarten, Admins, Einladungs-Links, Level, automatische Erinnerungen, Backups.
+ * Name, Terminarten, Admins, Einladungs-Links, Level, automatische Erinnerungen, Backups.
  */
 export default function ClubTab() {
   return (
     <div className="space-y-4">
+      <TeamNamePanel />
       <EventTypesPanel />
       <AdminsPanel />
       <InvitesPanel />
@@ -193,7 +194,8 @@ function InvitesPanel() {
   const [invites, setInvites] = useState<any[]>([]);
   const [showCreate, setShowCreate] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [maxUses, setMaxUses] = useState(5);
+  const [maxUses, setMaxUses] = useState(25);
+  const [needsApproval, setNeedsApproval] = useState(false);
 
   const load = () =>
     adminFetch('/api/auth/invites')
@@ -206,7 +208,7 @@ function InvitesPanel() {
   const create = async () => {
     setCreating(true);
     try {
-      const res = await adminFetch('/api/auth/invite', { method: 'POST', ...jsonBody({ role: 'member', maxUses }) });
+      const res = await adminFetch('/api/auth/invite', { method: 'POST', ...jsonBody({ role: 'member', maxUses, needsApproval }) });
       if (!res) return;
       if (!res.ok) throw new Error('Fehler beim Erstellen');
       await load();
@@ -229,7 +231,7 @@ function InvitesPanel() {
   };
 
   const copyLink = (code: string) => {
-    const link = `${window.location.origin}/register?code=${code}`;
+    const link = `${window.location.origin}/beitreten/${code}`;
     navigator.clipboard.writeText(link).then(() => toast.success('Link kopiert!')).catch(() => {});
   };
 
@@ -247,6 +249,12 @@ function InvitesPanel() {
           <Select id="invite-max-uses" label="Wie oft verwendbar?" value={maxUses} onChange={(e) => setMaxUses(Number(e.target.value))}>
             {[1, 3, 5, 10, 25, 50].map((n) => <option key={n} value={n}>{n}×</option>)}
           </Select>
+          <Toggle
+            checked={needsApproval}
+            onChange={setNeedsApproval}
+            label="Beitritt erst bestätigen"
+            description="Wer den Link nutzt, wartet auf deine Bestätigung unter Mitglieder → Anfragen."
+          />
           <Button block icon={Link2} loading={creating} onClick={create}>Link erzeugen</Button>
         </div>
       )}
@@ -260,7 +268,9 @@ function InvitesPanel() {
                 <code className="block truncate font-mono text-sm font-bold tracking-wider text-accent">{inv.code}</code>
                 <p className="text-xs text-text-dim">
                   {inv.used_count}/{inv.max_uses} verwendet
-                  {inv.expires_at && ` · läuft ab ${new Date(inv.expires_at).toLocaleDateString('de-DE')}`}
+                  {inv.used_count >= inv.max_uses ? ' · aufgebraucht'
+                    : inv.expires_at && ` · ${new Date(inv.expires_at) < new Date() ? 'abgelaufen am' : 'läuft ab'} ${new Date(inv.expires_at).toLocaleDateString('de-DE')}`}
+                  {!!inv.needs_approval && ' · mit Bestätigung'}
                 </p>
               </div>
               <IconButton icon={Copy} label={`Link ${inv.code} kopieren`} onClick={() => copyLink(inv.code)} />
@@ -269,6 +279,48 @@ function InvitesPanel() {
           ))}
         </ul>
       )}
+    </Panel>
+  );
+}
+
+/** Steht auf dem Einladungs-Link: „FC Musterstadt beitreten?“ */
+function TeamNamePanel() {
+  const [name, setName] = useState('');
+  const [saved, setSaved] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    fetch('/api/admin/system-settings')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (d) { setName(d.team_name || ''); setSaved(d.team_name || ''); } })
+      .catch((e) => console.warn('Fetch failed: /api/admin/system-settings', e));
+  }, []);
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const next = name.trim();
+    setSaving(true);
+    try {
+      const res = await adminFetch('/api/admin/system-settings', { method: 'POST', ...jsonBody({ team_name: next }) });
+      if (!res) return;
+      if (!res.ok) throw new Error(await errorText(res));
+      setName(next);
+      setSaved(next);
+      toast.success('Name gespeichert');
+    } catch (err: any) {
+      toast.error(err.message || 'Fehler beim Speichern');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Panel label="Name">
+      <form onSubmit={save} className="space-y-4">
+        <Input id="team-name" label="Name von Verein oder Team" maxLength={60} value={name} onChange={(e) => setName(e.target.value)}
+          placeholder="z. B. FC Musterstadt" hint="Steht auf euren Einladungs-Links." />
+        <Button type="submit" block icon={Check} loading={saving} disabled={saved === null || name.trim() === saved}>Speichern</Button>
+      </form>
     </Panel>
   );
 }

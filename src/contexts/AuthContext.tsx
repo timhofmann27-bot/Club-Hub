@@ -28,8 +28,17 @@ export interface User {
   sync_token?: string | null;
 }
 
+/** Angemeldet, aber noch in keinem Team (Startseite /beitreten). */
+export interface TeamlessAccount {
+  username: string;
+  name: string;
+  hasPassword: boolean;
+  joinRequest: "pending" | "rejected" | null;
+}
+
 interface AuthContextType {
   currentUser: User | null;
+  account: TeamlessAccount | null;
   loading: boolean;
   isAdmin: boolean;
   logout: () => Promise<void>;
@@ -51,6 +60,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [account, setAccount] = useState<TeamlessAccount | null>(null);
   const [loading, setLoading] = useState(true);
 
   const checkAuth = useCallback(async () => {
@@ -73,9 +83,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!res.ok) {
         // 401/403: Server sagt explizit "nicht authentifiziert" — sauber zurücksetzen
         setCurrentUser(null);
+        setAccount(null);
         return;
       }
       const data = await res.json();
+      setAccount(data?.account ?? null);
+      if (data?.account) {
+        setCurrentUser(null);
+        return;
+      }
       if (!data?.user || !data.user.role) {
         console.warn(
           "[AuthContext] Server returned user without role, treating as logged out",
@@ -122,6 +138,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       names.forEach((n) => caches.delete(n));
     }
     setCurrentUser(null);
+    setAccount(null);
     applyShopTheme(null);
     // Re-check: sicherstellen dass nichts gecached ist und Server-Status sauber ist
     setLoading(true);
@@ -139,12 +156,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AuthContextType>(
     () => ({
       currentUser,
+      account,
       loading,
       isAdmin: currentUser?.role === "admin",
       logout,
       refetch: checkAuth,
     }),
-    [currentUser, loading, logout, checkAuth]
+    [currentUser, account, loading, logout, checkAuth]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

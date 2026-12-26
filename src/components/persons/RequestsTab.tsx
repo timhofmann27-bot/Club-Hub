@@ -14,8 +14,8 @@ import toast from 'react-hot-toast';
 import ConfirmModal from '../ConfirmModal';
 
 /**
- * Reiter „Anfragen“ auf /persons (nur Admins): Zugangsanfragen von der
- * Anmeldeseite prüfen und Zugangsschlüssel verteilen.
+ * Frühere Zugangsanfragen (Reiter „Anfragen“ auf /persons, nur Admins) mit
+ * ihren Zugangsschlüsseln. Neue kommen nicht mehr dazu.
  */
 export default function RequestsTab({ onPendingCount }: { onPendingCount?: (count: number) => void }) {
   const [requests, setRequests] = useState<any[]>([]);
@@ -107,7 +107,7 @@ export default function RequestsTab({ onPendingCount }: { onPendingCount?: (coun
   };
 
   const copyLink = (code: string) => {
-    const link = `${window.location.origin}/register?code=${code}`;
+    const link = `${window.location.origin}/beitreten/${code}`;
     navigator.clipboard.writeText(link);
     toast.success('Registrierungslink kopiert');
   };

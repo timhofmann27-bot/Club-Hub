@@ -57,7 +57,7 @@ export default function AdminLayout() {
   const pageDuration = useSafeDuration(DURATION.fast);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const { currentUser, loading, isAdmin } = useAuth();
+  const { currentUser, account, loading, isAdmin } = useAuth();
   // Systemweites Wischen: Reiter bzw. Dock-Bereiche (src/lib/swipeNav.ts)
   const mainRef = useRef<HTMLElement>(null);
   // Bei Wisch-Wechseln animiert die Geste selbst – Seiten-Animation aussetzen
@@ -121,7 +121,7 @@ export default function AdminLayout() {
   useEffect(() => {
     if (loading) return;
     if (!currentUser) {
-      navigate("/login", { replace: true });
+      navigate(account ? "/beitreten" : "/login", { replace: true });
       return;
     }
 
@@ -132,7 +132,7 @@ export default function AdminLayout() {
       toast.error("Kein Zugriff auf den Verwaltungsbereich", { id: "admin-only" });
       navigate("/", { replace: true });
     }
-  }, [loading, currentUser, location.pathname, navigate]);
+  }, [loading, currentUser, account, location.pathname, navigate]);
 
   if (loading)
     return (

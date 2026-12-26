@@ -26,6 +26,7 @@ Die API war urspr"unglich ein 1219-Zeilen-Monolith in `src/api/index.ts`. Sie wu
 - `src/api/helpers.ts` – Rate-Limiting, Audit und gemeinsame Helfer
 - `src/api/schemas.ts` – Alle Zod-Schemas + `sanitizeText`
 - `src/api/routes/auth.ts` – Anmeldung für alle, 2FA, Passkeys, eigenes Konto, Einladungs-Codes
+- `src/api/routes/join.ts` – Registrieren, Team beitreten, Beitrittsanfragen
 - `src/api/routes/admin.ts` – Alle Admin-Endpunkte
 - `src/api/routes/member.ts` – Alle Public-/Mitglieder-Endpunkte + Google OAuth
 - `src/api/routes/push.ts` – Web-Push: Subscription-Endpunkte + `sendNotificationToPerson` / `sendNotificationToAll`
@@ -42,9 +43,9 @@ Die API war urspr"unglich ein 1219-Zeilen-Monolith in `src/api/index.ts`. Sie wu
 - **Seiten mit Reitern** halten den Reiter in `?tab=` (verlinkbar aus Push/Benachrichtigungen): `/shop?tab=bestellungen|einstellungen`, `/einstellungen?tab=benachrichtigungen|verein`, `/persons?tab=stuetzpunkte|anfragen`.
 - **Alte URLs leiten weiter** (in `src/App.tsx` bzw. `Dashboard.tsx`): `/stats` → `/orga#statistik`, `/admin/suggestions` → `/orga#vorschlaege`, `/?admin=1` → `/orga`, `/?bearbeiten=<id>` → Aktionsseite, `/admin/shop` → `/shop?tab=bestellungen`, `/persons/requests` und `/registration-requests` → `/persons?tab=anfragen`, `?ansicht=stuetzpunkte` → `?tab=stuetzpunkte`, `/einstellungen?tab=system` → Verein.
 - `AdminLayout` rendert die Seite mit `useOutlet()` (nicht `<Outlet />`) in der Übergangs-Animation – sonst zeigt die ausblendende Seite schon die neue Route (doppelte Dialoge).
-- **Einstellungen** (`src/pages/SettingsPage.tsx`, Reiter in `src/components/settings/`): Konto (Anmeldename, Passwort, Fingerabdruck, 2FA, Abmelden, Konto löschen – für alle gleich) · Benachrichtigungen (Nicht stören, Push-Schalter) · Verein, nur Admins (Terminarten, Admins, Einladungs-Links, Level, automatische Erinnerungen, Backups).
+- **Einstellungen** (`src/pages/SettingsPage.tsx`, Reiter in `src/components/settings/`): Konto (Anmeldename, Passwort, Fingerabdruck, 2FA, Abmelden, Konto löschen – für alle gleich) · Benachrichtigungen (Nicht stören, Push-Schalter) · Verein, nur Admins (Name, Terminarten, Admins, Einladungs-Links, Level, automatische Erinnerungen, Backups).
 - **Profil = wer ich bin** (`src/pages/MemberProfile.tsx`, Reiter in `src/components/profile/`): für Mitglieder und Admins gleich (Admins über `admin_users.person_id`); Name, Bild, Bio, Interessen, Level, Darstellung, Rangliste.
-- **Mitglieder** (`src/pages/Persons.tsx`, Reiter in `src/components/persons/`): Mitglieder · Stützpunkte · Anfragen (die letzten beiden nur Admins; „Anfragen“ nur, solange alte Zugangsanfragen gespeichert sind – neue gibt es nicht mehr, Beitritt nur per Einladung).
+- **Mitglieder** (`src/pages/Persons.tsx`, Reiter in `src/components/persons/`): Mitglieder · Stützpunkte · Anfragen (die letzten beiden nur Admins; „Anfragen“ nur, solange es Beitrittsanfragen oder alte Zugangsanfragen gibt).
 
 ### Auth-Middleware
 - **Ein Konto pro Mensch** in `data/accounts.db` (`src/db/accounts.ts`, `src/services/accountService.ts`): Anmeldename, Passwort, Google, 2FA, Passkeys, Sperren, Abmeldungen. `persons` ist nur noch das Profil im Team, verbunden über `memberships`. Tests: `tests/accounts.test.ts`.
@@ -57,10 +58,16 @@ Die API war urspr"unglich ein 1219-Zeilen-Monolith in `src/api/index.ts`. Sie wu
 - `apiLimiter` (alle `/api`-Routen außer `/api/health`) – **angemeldet 600 / 15 Minuten pro Konto** (`account:<id>` aus dem *geprüften* JWT), **anonym 200 / 15 Minuten pro IP**; Schlüssel/Werte in `src/lib/apiRateLimit.ts` (Tests `tests/apiRateLimit.test.ts`). Grund: Mitglieder im selben WLAN teilten sich sonst ein Budget.
 - **Client: 429/5xx ist kein Logout.** `AuthContext` meldet nur bei 401/403 ab (bei 429/5xx kurz erneut fragen, Nutzer bleibt angemeldet); `MemberProfile` zeigt dann „Erneut laden“ statt `/login`. Dock-Badges (`useDockBadges`) fragen erst nach dem Login und nicht bei verstecktem Tab bzw. auf der Pinnwand.
 
+### Registrieren & Beitreten
+- **Erst Konto, dann Team:** `/register` legt ohne Code nur ein Konto an, Startseite ist dann `/beitreten` (`src/pages/JoinTeam.tsx`). Einladungs-Link: `/beitreten/<code>`; `/register?code=` gilt weiter und tritt gleich mit bei. Logik `src/services/registrationService.ts`, Routen `src/api/routes/join.ts`, Tests `tests/joinTeam.test.ts`.
+- `GET /api/auth/check` liefert ohne Team `{ user: null, account }`. `requireAccount` verlangt nur ein Konto; **alles, was Teamdaten liest, braucht `requireAuth`**.
+- Einladungen (`invites`, Einstellungen → Verein) mit `needs_approval` und Namensgleichheit mit einem Profil ohne Konto führen zu einer Beitrittsanfrage (`join_requests` in `accounts.db`), zu bestätigen unter Mitglieder → Anfragen.
+- Namen sind nur **im Team** eindeutig, Anmeldenamen über alle Konten (`isLoginNameFree`).
+
 ### Google-Anmeldung
 - Freiwillig neben Passwort/Passkey. Server-Flow (Authorization Code + PKCE + nonce) in `src/services/googleOAuth.ts`, Routen `src/api/routes/googleAuth.ts` unter `/api/public/auth/google`. **Kein** Google-Skript im Browser – CSP bleibt deshalb unverändert.
 - Weiterleitungs-URI in der Google Cloud Console: `https://<domain>/api/public/auth/google/callback`.
-- **Unbekannte Google-Konten treten nie automatisch bei** und werden nie über die E-Mail zugeordnet (Profil-E-Mails sind ungeprüft): Zugangsschlüssel auf `/register?google=1` oder Verknüpfen unter Einstellungen → Konto (`GooglePanel`). Registrierung für Passwort und Google gemeinsam in `src/services/registrationService.ts`.
+- **Unbekannte Google-Konten treten nie automatisch bei** und werden nie über die E-Mail zugeordnet (Profil-E-Mails sind ungeprüft): Konto anlegen auf `/register?google=1` (ins Team erst mit Einladungs-Code) oder Verknüpfen unter Einstellungen → Konto (`GooglePanel`). Registrierung für Passwort und Google gemeinsam in `src/services/registrationService.ts`.
 - „Hat ein Konto“ in Mitgliederlisten immer über `HAS_APP_ACCOUNT_SQL` (`src/api/helpers.ts`), nie nur nach `password_hash` filtern.
 - In der Android-App ausgeblendet (Google sperrt WebViews). Tests: `tests/googleAuth.test.ts`.
 
@@ -234,7 +241,7 @@ docker exec vereinsrunde-app node scripts/usage-report.js   # im laufenden Conta
 2. Als Admin und als Mitglied anmelden (`/login`, dieselbe Anmeldung für alle)
 3. Google Sign-In (falls konfiguriert)
 4. Event erstellen/bearbeiten (Datum-Validierung pr"ufen)
-5. Person einladen
+5. Einladungs-Link erzeugen, in einem privaten Fenster öffnen, Konto anlegen und beitreten (Testkonto danach löschen); einmal mit „Beitritt erst bestätigen“
 6. Als Mitglied in der App (Dashboard oder Aktionsseite) R"uckmeldung geben – es gibt keine öffentlichen Einladungslinks mehr; `/invite/<token>` leitet eingeloggt zur Aktion weiter
 7. Nachricht im Event posten
 8. In Umfrage abstimmen

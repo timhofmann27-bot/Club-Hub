@@ -219,8 +219,14 @@ export const profileUpdateSchema = z.object({
   newPassword: z.string().min(8, 'Passwort muss mindestens 8 Zeichen lang sein').max(100).optional()
 });
 
-export const registerWithCodeSchema = z.object({
-  code: z.string().min(1, 'Code ist erforderlich').max(64),
+export const joinTeamSchema = z.object({
+  code: z.string().trim().min(1, 'Code ist erforderlich').max(80),
+  name: z.string().max(100).transform((v) => sanitizeText(v).trim()).optional(),
+});
+
+/** Ohne Code entsteht nur das Konto, mit Code tritt man gleich bei. */
+export const registerWithCodeSchema = joinTeamSchema.extend({
+  code: z.string().trim().max(80).optional(),
   username: z.string().transform(v => normalizeLoginIdentifier(sanitizeText(v))).pipe(z.string().min(3, 'Benutzername muss mindestens 3 Zeichen lang sein').max(50)),
   password: z.string().min(8, 'Passwort muss mindestens 8 Zeichen lang sein').max(100)
 });

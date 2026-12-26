@@ -9,6 +9,7 @@ import { pushRouter } from './routes/push.ts';
 import { merchAdminRouter, merchPublicRouter } from './routes/merch.ts';
 import { guestPublicRouter } from './routes/guestLinks.ts';
 import { passwordResetRouter } from './routes/passwordReset.ts';
+import { joinRequestsRouter, joinRouter } from './routes/join.ts';
 
 export const apiRouter = baseApiRouter;
 
@@ -19,9 +20,11 @@ apiRouter.use('/admin/merch', merchAdminRouter);
 apiRouter.use('/public/merch', merchPublicRouter);
 apiRouter.use('/auth', authRouter);
 apiRouter.use('/password-reset', passwordResetRouter);
+apiRouter.use('/admin/join-requests', joinRequestsRouter);
 apiRouter.use('/admin', adminRouter);
 apiRouter.use('/calendar', calendarRouter);
 apiRouter.use('/public/guest-link', guestPublicRouter);
 apiRouter.use('/public/auth/google', googleAuthRouter);
+apiRouter.use('/public/join', joinRouter);
 apiRouter.use('/public', publicRouter);
 apiRouter.use('/push', pushRouter);

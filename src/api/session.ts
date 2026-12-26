@@ -54,7 +54,9 @@ function accountOf(claims: any): Account | undefined {
   return undefined;
 }
 
-function sessionFrom(token: string): Session | null {
+interface AccountSession { account: Account; token: string; stale: boolean }
+
+function accountSessionFrom(token: string): AccountSession | null {
   let claims: any;
   try {
     claims = jwt.verify(token, JWT_SECRET);
@@ -63,11 +65,17 @@ function sessionFrom(token: string): Session | null {
   }
   const account = accountOf(claims);
   if (!account || (claims.iat ?? 0) < account.sessions_valid_from || isSessionRevoked(token)) return null;
-  const personId = personOfAccount(account.id);
+  return { account, token, stale: claims.type !== 'account' || Date.now() / 1000 > claims.iat + DAY };
+}
+
+function sessionFrom(token: string): Session | null {
+  const base = accountSessionFrom(token);
+  if (!base) return null;
+  const personId = personOfAccount(base.account.id);
   const person = personId && db.prepare('SELECT id, name FROM persons WHERE id = ? AND deleted_at IS NULL').get(personId) as { id: number; name: string } | undefined;
   if (!person) return null;
   const admin = db.prepare('SELECT id, username FROM admin_users WHERE person_id = ? ORDER BY id LIMIT 1').get(person.id) as { id: number; username: string } | undefined;
-  return { account, person, admin: admin ?? null, token, stale: claims.type !== 'account' || Date.now() / 1000 > claims.iat + DAY };
+  return { ...base, person, admin: admin ?? null };
 }
 
 /**
@@ -83,14 +91,14 @@ export function resolveSession(req: any): Session | null {
 }
 
 /** Neue Sitzung: Mitglieder 30 Tage, Admins 7 Tage – jeweils ab der letzten Nutzung. */
-export function issueSession(res: any, accountId: number): { token: string; role: 'admin' | 'member' } {
+export function issueSession(res: any, accountId: number): { token: string; role: 'admin' | 'member'; hasTeam: boolean } {
   const personId = personOfAccount(accountId);
   const isAdmin = !!personId && !!db.prepare('SELECT 1 FROM admin_users WHERE person_id = ?').get(personId);
   const seconds = (isAdmin ? 7 : 30) * DAY;
   const token = jwt.sign({ type: 'account', aid: accountId }, JWT_SECRET, { expiresIn: seconds, jwtid: crypto.randomUUID() });
   for (const name of LEGACY_COOKIES) res.clearCookie(name, cookieOptions);
   res.cookie(SESSION_COOKIE, token, { ...cookieOptions, maxAge: seconds * 1000, priority: 'high' });
-  return { token, role: isAdmin ? 'admin' : 'member' };
+  return { token, role: isAdmin ? 'admin' : 'member', hasTeam: !!personId };
 }
 
 export function clearSessionCookies(res: any): void {
@@ -119,11 +127,27 @@ export const requireAuth = (req: any, res: any, next: any) => {
   req.role = admin ? 'admin' : 'member';
   // Handler lesen auch bei Mitgliedern req.admin (Audit-Log, Autorname).
   req.admin = admin ?? { id: person.id, username: person.name };
-  if (session.stale && !res.headersSent) {
-    // Für Clients mit Kopie im Browser-Speicher auch als Header.
-    res.setHeader('X-Session-Token', issueSession(res, account.id).token);
-    res.setHeader('Cache-Control', 'no-store');
-  }
+  renewIfStale(res, session);
+  next();
+};
+
+function renewIfStale(res: any, session: AccountSession): void {
+  if (!session.stale || res.headersSent) return;
+  // Für Clients mit Kopie im Browser-Speicher auch als Header.
+  res.setHeader('X-Session-Token', issueSession(res, session.account.id).token);
+  res.setHeader('Cache-Control', 'no-store');
+}
+
+/**
+ * Verlangt nur ein Konto, auch ohne Team. Setzt ausschließlich `req.account` –
+ * für alles, was Daten eines Teams liest, gilt requireAuth.
+ */
+export const requireAccount = (req: any, res: any, next: any) => {
+  let session: AccountSession | null = resolveSession(req);
+  for (const token of session ? [] : new Set(tokensOf(req))) session ??= accountSessionFrom(token);
+  if (!session) return res.status(401).json({ error: 'Unauthorized' });
+  req.account = { id: session.account.id, username: session.account.username };
+  renewIfStale(res, session);
   next();
 };
 

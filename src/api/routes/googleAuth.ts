@@ -1,13 +1,10 @@
 import { Router } from 'express';
-import { db, encrypt, decrypt } from '../../db/index.ts';
-import { importTeamAccounts, isLoginNameFree } from '../../db/accounts.ts';
-import { currentTeamId } from '../../db/teams.ts';
-import { JWT_SECRET, isProd, issueSession, logAudit, requirePersonAuth } from '../helpers.ts';
+import { encrypt, decrypt } from '../../db/index.ts';
+import { JWT_SECRET, isProd, logAudit, registrationLimiter, requirePersonAuth } from '../helpers.ts';
 import { completeLogin } from './auth.ts';
-import { accountOfPerson, findAccountByGoogleId, getAccount, personOfAccount, setGoogle } from '../../services/accountService.ts';
+import { findAccountByGoogleId, getAccount, personOfAccount, setGoogle } from '../../services/accountService.ts';
 import { registerWithGoogleSchema } from '../schemas.ts';
-import { finishRegistration, findRegistration, RegistrationError } from '../../services/registrationService.ts';
-import { pushToLinkedAdmins } from './push.ts';
+import { register } from './join.ts';
 import {
   GOOGLE_CALLBACK_PATH, buildGoogleAuthUrl, createGoogleFlow, exchangeGoogleCode, getGoogleConfig,
   seal, unseal, type GoogleFlow, type GoogleIdentity,
@@ -93,14 +90,13 @@ googleAuthRouter.get('/callback', async (req, res) => {
 
     const account = findAccountByGoogleId(identity.sub);
     if (account) {
-      if (!personOfAccount(account.id)) return back('fehler');
       completeLogin(req, res, account, 'google');
+      if (flow.code) return res.redirect(`/beitreten/${encodeURIComponent(flow.code)}`);
       return res.redirect(flow.toDeletion ? '/einstellungen?tab=konto' : '/');
     }
 
-    // Unbekanntes Google-Konto: NICHT automatisch beitreten lassen und auch
-    // nicht über die E-Mail zuordnen (Adressen im Profil sind ungeprüft).
-    // Erst ein gültiger Zugangsschlüssel legt das Profil an.
+    // Unbekanntes Google-Konto: nicht über die E-Mail zuordnen (Adressen im
+    // Profil sind ungeprüft), sondern Namen wählen lassen und neu anlegen.
     res.cookie(SIGNUP_COOKIE, seal(identity, JWT_SECRET, 'signup'), { ...cookieOptions, maxAge: TEN_MINUTES });
     return res.redirect(`/register?google=1${flow.code ? `&code=${encodeURIComponent(flow.code)}` : ''}`);
   } catch (e) {
@@ -109,37 +105,18 @@ googleAuthRouter.get('/callback', async (req, res) => {
   }
 });
 
-/** Für /register?google=1: Welches Google-Konto wartet auf den Zugangsschlüssel? */
+/** Für /register?google=1: Welches Google-Konto wartet auf seinen Benutzernamen? */
 googleAuthRouter.get('/signup', (req, res) => {
   const identity = unseal<GoogleIdentity>(req.cookies?.[SIGNUP_COOKIE], JWT_SECRET, 'signup');
   res.setHeader('Cache-Control', 'no-store');
   res.json(identity ? { pending: true, email: identity.email, name: identity.name } : { pending: false });
 });
 
-googleAuthRouter.post('/register', (req, res) => {
+googleAuthRouter.post('/register', registrationLimiter, (req, res) => {
   const identity = unseal<GoogleIdentity>(req.cookies?.[SIGNUP_COOKIE], JWT_SECRET, 'signup');
   if (!identity) return res.status(410).json({ error: 'Die Google-Anmeldung ist abgelaufen. Bitte noch einmal starten.' });
-  const parsed = registerWithGoogleSchema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Ungültige Eingabedaten' });
-  try {
-    if (findAccountByGoogleId(identity.sub)) throw new RegistrationError(409, 'Dieses Google-Konto ist schon verknüpft. Bitte direkt anmelden.');
-    const { code, username } = parsed.data;
-    if (!isLoginNameFree(username)) throw new RegistrationError(409, 'Benutzername oder Anzeigename bereits vergeben');
-    const result = finishRegistration(db, findRegistration(db, code, username), username, {
-      googleId: identity.sub,
-      googleEmail: identity.email ? encrypt(identity.email) : null,
-    });
-    res.clearCookie(SIGNUP_COOKIE, cookieOptions);
-    importTeamAccounts(db as any, currentTeamId());
-    issueSession(res, accountOfPerson(result.personId)!.id);
-    logAudit('person', result.personId, 'REGISTERED', { method: 'google' }, req.ip);
-    pushToLinkedAdmins({ title: 'Neues Mitglied registriert', body: result.notice, url: '/persons' })
-      .catch((err) => console.error('[push] admin register', err));
-    res.json({ success: true });
-  } catch (e: any) {
-    if (e instanceof RegistrationError) return res.status(e.status).json({ error: e.message });
-    if (e?.code === 'SQLITE_CONSTRAINT_UNIQUE') return res.status(409).json({ error: 'Benutzername ist bereits vergeben' });
-    console.error('[google] Registrierung fehlgeschlagen:', e);
-    res.status(500).json({ error: 'Registrierung fehlgeschlagen' });
-  }
+  if (findAccountByGoogleId(identity.sub)) return res.status(409).json({ error: 'Dieses Google-Konto ist schon verknüpft. Bitte direkt anmelden.' });
+  return register(req, res, registerWithGoogleSchema.safeParse(req.body), 'google', async () => ({
+    googleId: identity.sub, googleEmail: identity.email ? encrypt(identity.email) : null,
+  }));
 });

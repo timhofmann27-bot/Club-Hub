@@ -7,6 +7,7 @@ import Tabs from "../components/ui/Tabs";
 import { useIsAdmin } from "../contexts/AuthContext";
 import MembersTab from "../components/persons/MembersTab";
 import GroupsTab from "../components/persons/GroupsTab";
+import JoinRequestsPanel, { type JoinRequest } from "../components/persons/JoinRequestsPanel";
 import RequestsTab from "../components/persons/RequestsTab";
 import type { Person } from "../components/persons/personTypes";
 
@@ -15,8 +16,9 @@ type PersonsTab = "mitglieder" | "stuetzpunkte" | "anfragen";
 /**
  * /persons – Mitglieder für alle, für Admins zusätzlich die Reiter
  * Stützpunkte und Anfragen. Der Reiter steht in der URL (`?tab=`), damit
- * Benachrichtigungen direkt dorthin verlinken (z. B. auf alte Zugangsanfragen).
- * „Anfragen“ erscheint nur, solange noch welche gespeichert sind; neue gibt es nicht mehr.
+ * Benachrichtigungen direkt dorthin verlinken (z. B. auf Beitrittsanfragen).
+ * „Anfragen“ erscheint nur, solange es welche gibt; darunter stehen noch
+ * gespeicherte Zugangsanfragen aus der Zeit vor den Einladungs-Links.
  */
 export default function Persons() {
   const isAdmin = useIsAdmin();
@@ -24,7 +26,8 @@ export default function Persons() {
   const [members, setMembers] = useState<Person[]>([]);
   const [loading, setLoading] = useState(true);
   const [aktionen, setAktionen] = useState<any[]>([]);
-  const [hasRequests, setHasRequests] = useState(false);
+  const [joinRequests, setJoinRequests] = useState<JoinRequest[]>([]);
+  const [hasOldRequests, setHasOldRequests] = useState(false);
   const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
 
   const requested = searchParams.get("tab");
@@ -51,9 +54,17 @@ export default function Persons() {
     }
   }, [isAdmin]);
 
+  const fetchJoinRequests = useCallback(() => {
+    fetch("/api/admin/join-requests")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((d) => setJoinRequests(Array.isArray(d) ? d : []))
+      .catch((e) => console.warn("Fetch failed: /api/admin/join-requests", e));
+  }, []);
+
   useEffect(() => {
     fetchMembers();
     if (!isAdmin) return;
+    fetchJoinRequests();
     fetch("/api/admin/events")
       .then((r) => (r.ok ? r.json() : []))
       .then((d) => setAktionen(Array.isArray(d) ? d : []))
@@ -62,11 +73,11 @@ export default function Persons() {
       .then((r) => (r.ok ? r.json() : []))
       .then((d) => {
         const requests: any[] = Array.isArray(d) ? d : [];
-        setHasRequests(requests.length > 0);
+        setHasOldRequests(requests.length > 0);
         setPendingRequestsCount(requests.filter((r) => !r.status || r.status === "pending").length);
       })
       .catch((e) => console.warn("Fetch failed: /api/admin/registration-requests", e));
-  }, [isAdmin, fetchMembers]);
+  }, [isAdmin, fetchMembers, fetchJoinRequests]);
 
   // Alter Link ?ansicht=stuetzpunkte → neuer Reiter.
   if (searchParams.get("ansicht") === "stuetzpunkte") return <Navigate to="/persons?tab=stuetzpunkte" replace />;
@@ -74,7 +85,7 @@ export default function Persons() {
   const tabs = [
     { id: "mitglieder", label: "Mitglieder", icon: Users },
     { id: "stuetzpunkte", label: "Stützpunkte", icon: FolderPlus },
-    ...(hasRequests || tab === "anfragen" ? [{ id: "anfragen", label: "Anfragen", icon: UserPlus, count: pendingRequestsCount }] : []),
+    ...(joinRequests.length > 0 || hasOldRequests || tab === "anfragen" ? [{ id: "anfragen", label: "Anfragen", icon: UserPlus, count: joinRequests.length + pendingRequestsCount }] : []),
   ];
 
   return (
@@ -96,7 +107,12 @@ export default function Persons() {
         <MembersTab members={members} loading={loading} isAdmin={isAdmin} aktionen={aktionen} onReload={fetchMembers} />
       )}
       {tab === "stuetzpunkte" && <GroupsTab members={members} aktionen={aktionen} />}
-      {tab === "anfragen" && <RequestsTab onPendingCount={setPendingRequestsCount} />}
+      {tab === "anfragen" && (
+        <div className="space-y-6">
+          <JoinRequestsPanel requests={joinRequests} onChange={() => { fetchJoinRequests(); fetchMembers(); }} />
+          {hasOldRequests && <RequestsTab onPendingCount={setPendingRequestsCount} />}
+        </div>
+      )}
     </div>
   );
 }

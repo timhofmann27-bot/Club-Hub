@@ -53,6 +53,7 @@ test('Google-Anmeldung über HTTP', async (t) => {
   const { DEFAULT_TEAM_ID, teamContext } = await import('../src/db/teams.ts');
   const db = getTeamDb(DEFAULT_TEAM_ID);
   const { importTeamAccounts } = await import('../src/db/accounts.ts');
+  const { getAccountsDb } = await import('../src/db/accounts.ts');
   const importAccounts = () => importTeamAccounts(db, DEFAULT_TEAM_ID);
   const { googleAuthRouter } = await import('../src/api/routes/googleAuth.ts');
   const { publicRouter } = await import('../src/api/routes/member.ts');
@@ -79,6 +80,7 @@ test('Google-Anmeldung über HTTP', async (t) => {
     globalThis.fetch = realFetch;
     server.close();
     db.close();
+    getAccountsDb().close();
     process.chdir(previousCwd);
     fs.rmSync(dir, { recursive: true, force: true });
   });
@@ -125,14 +127,14 @@ test('Google-Anmeldung über HTTP', async (t) => {
     assert.equal((await browser()('/auth/google/callback?code=abc&state=x')).location, '/login?google=fehler');
   });
 
-  await t.test('unbekanntes Konto kommt nur mit Zugangsschlüssel rein', async () => {
+  await t.test('unbekanntes Konto kommt nur mit gültigem Code ins Team', async () => {
     const b = browser();
     const before = count();
     assert.equal((await signIn(b, 'neu', '?code=EINLADUNG')).location, '/register?google=1&code=EINLADUNG');
     assert.ok(exchanged?.get('code_verifier'));
     assert.equal(count(), before);
     assert.equal((await b('/check')).status, 401);
-    assert.equal((await b('/auth/google/register', 'POST', { code: 'FALSCH', username: 'neuling' })).status, 400);
+    assert.equal((await b('/auth/google/register', 'POST', { code: 'FALSCH', username: 'neuling' })).status, 404);
     assert.equal(count(), before);
     assert.equal((await b('/auth/google/register', 'POST', { code: 'EINLADUNG', username: 'neuling' })).status, 200);
     assert.equal(count(), before + 1);
@@ -146,7 +148,13 @@ test('Google-Anmeldung über HTTP', async (t) => {
     assert.equal((await b('/check')).status, 200);
     const other = browser();
     await signIn(other, 'fremd');
-    assert.equal((await other('/auth/google/register', 'POST', { code: 'EINLADUNG', username: 'fremder' })).status, 400);
+    assert.equal((await other('/auth/google/register', 'POST', { code: 'EINLADUNG', username: 'fremder' })).status, 410);
+    // Ohne Code: nur ein Konto, kein Mitglied. Ein Einladungs-Link führt beim nächsten Mal zum Beitritt.
+    const before = count();
+    assert.equal((await other('/auth/google/register', 'POST', { username: 'fremder' })).body.status, 'account');
+    assert.equal(count(), before);
+    assert.equal((await other('/check')).status, 401);
+    assert.equal((await signIn(browser(), 'fremd', '?code=ABC')).location, '/beitreten/ABC');
   });
 
   await t.test('gleiche E-Mail verknüpft kein fremdes Konto', async () => {
@@ -183,6 +191,6 @@ test('Google-Anmeldung über HTTP', async (t) => {
     const b = browser();
     assert.equal((await b('/register', 'POST', { code: 'ANFRAGE', username: 'erika', password: 'Sicher-Passwort-1' })).status, 200);
     assert.equal((await b('/check')).status, 200);
-    assert.equal((await b('/register', 'POST', { code: 'ANFRAGE', username: 'erika2', password: 'Sicher-Passwort-1' })).status, 400);
+    assert.equal((await b('/register', 'POST', { code: 'ANFRAGE', username: 'erika2', password: 'Sicher-Passwort-1' })).status, 404);
   });
 });

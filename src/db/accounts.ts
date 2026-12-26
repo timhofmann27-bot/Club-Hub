@@ -102,7 +102,25 @@ function initAccountsSchema(db: Database.Database): void {
       reviewed_by_admin_id INTEGER
     );
     CREATE INDEX IF NOT EXISTS idx_reset_account ON password_reset_requests(account_id, status);
+    -- Beitritt, der auf die Freigabe durch einen Admin wartet.
+    CREATE TABLE IF NOT EXISTS join_requests (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      -- Vorhandenes Mitgliedsprofil ohne Konto, das bei der Freigabe verbunden wird.
+      person_id INTEGER,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'rejected')),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE (account_id, team_id)
+    );
   `);
+  try {
+    // Name fürs erste Team; danach zählt der Anzeigename im jeweiligen Team.
+    db.exec('ALTER TABLE accounts ADD COLUMN display_name TEXT');
+  } catch (e: any) {
+    if (!e.message.includes('duplicate column name')) throw e;
+  }
 }
 
 /** Ist der Name als Anmeldename frei – über alle Teams hinweg? */

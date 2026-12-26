@@ -206,6 +206,15 @@ export function initSchema(db: Database.Database, options: { seedAdmin: boolean 
 
   // Add meeting_point column if it doesn't exist (migration)
   try {
+    db.exec('ALTER TABLE invites ADD COLUMN needs_approval INTEGER NOT NULL DEFAULT 0');
+  } catch (e: any) {
+    // Frische Datenbank: Die Tabelle entsteht erst weiter unten, gleich mit der Spalte.
+    if (!/duplicate column name|no such table/.test(e.message)) {
+      console.error('Error adding needs_approval column to invites:', e);
+    }
+  }
+
+  try {
     db.exec('ALTER TABLE events ADD COLUMN meeting_point TEXT');
   } catch (e: any) {
     if (!e.message.includes('duplicate column name')) {
@@ -367,7 +376,8 @@ export function initSchema(db: Database.Database, options: { seedAdmin: boolean 
       used_by TEXT DEFAULT '[]',
       expires_at DATETIME,
       created_by TEXT,
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      needs_approval INTEGER NOT NULL DEFAULT 0
     )`,
     `CREATE TABLE IF NOT EXISTS board_poll_votes (
       id INTEGER PRIMARY KEY AUTOINCREMENT,

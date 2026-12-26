@@ -1,6 +1,6 @@
 # Plan: Erst Konto, dann Team
 
-Stand: 26.12.2026 · Etappe 1 und 2 sind live, 3–5 sind offen.
+Stand: 26.12.2026 · Etappe 1 bis 3 sind live, 4 und 5 sind offen.
 
 ## Ziel
 
@@ -81,6 +81,11 @@ Vorhandene Admins mit eigenem und verknüpftem Mitgliedskonto werden zu einem Ko
 *Fertig, wenn:* bestehende Nutzer sich mit ihren bisherigen Daten anmelden können.
 
 **3. Beitreten.** Registrierung ohne Schlüssel, Startseite ohne Team, Link `/beitreten/<code>`, Code eintippen, Einladung widerrufen. Das alte „Zugang anfragen“ ist schon entfernt; an seine Stelle tritt eine Beitrittsanfrage mit sichtbarem Status, damit entfällt der falsche Hinweis auf eine Nachricht.
+
+So gebaut:
+- Einladungen liegen vorerst weiter in der Datenbank des Teams (`invites`, Code im Klartext, damit Admins ihn erneut kopieren können). In Etappe 4 muss die Zuordnung Code → Team nach `accounts.db`. `join_requests` liegt schon dort.
+- Je Einladung wählbar: sofort beitreten (Standard) oder erst nach Bestätigung. Heißt jemand wie ein vom Trainer angelegtes Profil ohne Konto, ist immer eine Bestätigung nötig; das Konto wird dann mit diesem Profil verbunden.
+- Grenzen bis Etappe 4: Wer noch in keinem Team ist, kann „Passwort vergessen“ nicht nutzen (dafür braucht es einen Admin oder E-Mail). Entfernt ein Admin ein Mitglied, wird auch dessen Konto gelöscht.
 *Fertig, wenn:* der Weg Link → Google → Team auf dem Handy durchläuft.
 
 **4. Mehrere Teams.** Team gründen (mit Vorlagen-Auswahl), Umschalter, Team verlassen, Team löschen. Zwischenspeicher und Offline-Warteschlangen im Browser je Team trennen. Push nennt das Team und öffnet das richtige.

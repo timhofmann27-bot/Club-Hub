@@ -11,7 +11,7 @@ import QRCode from 'qrcode';
 import { JWT_SECRET, isProd, logAudit, requireAuth, requireFullAdmin, awardXP, calculateAchievementsForPerson, geocodeLocation, HAS_APP_ACCOUNT_SQL, personHasAppAccount } from '../helpers.ts';
 import { z as zod } from 'zod';
 import { normalizeLoginIdentifier } from '../../lib/authIdentifiers.ts';
-import { importTeamAccounts } from '../../db/accounts.ts';
+import { importTeamAccounts, isLoginNameFree } from '../../db/accounts.ts';
 import { currentTeamId } from '../../db/teams.ts';
 import { accountOfPerson, changeLoginName, followDisplayName, isMemberNameFree, demoteToMember, LoginNameTakenError, removeMembership } from '../../services/accountService.ts';
 import { twoFactorRouter, updateAccount } from './auth.ts';
@@ -1497,7 +1497,7 @@ adminRouter.post('/admins', requireFullAdmin, async (req, res) => {
       password: strongPassword
     }).parse(req.body);
 
-    if (!isMemberNameFree(username)) {
+    if (!isMemberNameFree(username) || !isLoginNameFree(username)) {
       return res.status(409).json({ error: 'Benutzername oder Anzeigename bereits vergeben' });
     }
 

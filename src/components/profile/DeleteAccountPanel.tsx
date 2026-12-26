@@ -13,19 +13,20 @@ const CONFIRM_WORD = 'LÖSCHEN';
 /**
  * Eigenes Konto vollständig löschen (Einstellungen → Konto).
  * Absicherung: Passwort (falls vorhanden) + „LÖSCHEN“ tippen.
- * Erscheint nur, wenn zum Login ein Mitgliedsprofil gehört.
+ * `teamless`: Konto ohne Team (Startseite /beitreten), es gibt kein Profil.
  */
-export default function DeleteAccountPanel() {
+export default function DeleteAccountPanel({ teamless }: { teamless?: { hasPassword: boolean } }) {
   const { logout } = useAuth();
   const navigate = useNavigate();
-  const [hasProfile, setHasProfile] = useState(false);
-  const [hasPassword, setHasPassword] = useState(true);
+  const [hasProfile, setHasProfile] = useState(!!teamless);
+  const [hasPassword, setHasPassword] = useState(teamless?.hasPassword ?? true);
   const [open, setOpen] = useState(false);
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
+    if (teamless) return;
     fetch('/api/public/profile', { credentials: 'include' })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
@@ -34,7 +35,7 @@ export default function DeleteAccountPanel() {
         setHasPassword(d.has_password !== false);
       })
       .catch(() => {});
-  }, []);
+  }, [!teamless]);
 
   if (!hasProfile) return null;
 
@@ -51,7 +52,7 @@ export default function DeleteAccountPanel() {
     if (!ready) return;
     setDeleting(true);
     try {
-      const res = await fetch('/api/public/profile', {
+      const res = await fetch(teamless ? '/api/auth/account' : '/api/public/profile', {
         method: 'DELETE',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
@@ -73,7 +74,7 @@ export default function DeleteAccountPanel() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="font-display text-[1.0625rem] font-bold text-text">Konto löschen</p>
-          <p className="mt-0.5 text-sm text-text-dim">Dein Profil und deine persönlichen Daten werden endgültig gelöscht.</p>
+          <p className="mt-0.5 text-sm text-text-dim">{teamless ? 'Deine Anmeldung wird endgültig gelöscht.' : 'Dein Profil und deine persönlichen Daten werden endgültig gelöscht.'}</p>
         </div>
         <Button variant="danger" size="sm" icon={Trash2} onClick={() => setOpen(true)}>Löschen</Button>
       </div>
@@ -81,6 +82,7 @@ export default function DeleteAccountPanel() {
       <Sheet isOpen={open} onClose={close} title="Konto endgültig löschen" desktopCenter lockClose={deleting}>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
           <div className="space-y-3 text-sm leading-relaxed">
+            {!teamless && (<>
             <div>
               <p className="bc-label bc-label--plain mb-1.5 text-danger">Wird gelöscht</p>
               <ul className="space-y-1 text-text-muted">
@@ -101,6 +103,7 @@ export default function DeleteAccountPanel() {
                 <li className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-text-dim" aria-hidden="true" />Beiträge, Kommentare, Nachrichten und Fotos – als „Ehemaliges Mitglied“, damit Unterhaltungen lesbar bleiben</li>
               </ul>
             </div>
+            </>)}
             <p className="font-semibold text-text">Das lässt sich nicht rückgängig machen.</p>
           </div>
 
