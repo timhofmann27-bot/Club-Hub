@@ -1,3 +1,4 @@
+import { teamFilesDir } from '../../db/teams.ts';
 import { Router } from 'express';
 import { z } from 'zod';
 import crypto from 'crypto';
@@ -26,9 +27,6 @@ export const merchPublicRouter = Router();
 export const merchAdminRouter = Router();
 merchAdminRouter.use(requireAuth);
 merchAdminRouter.use(requireFullAdmin);
-
-const merchDir = path.join(process.cwd(), 'data', 'merch');
-if (!fs.existsSync(merchDir)) fs.mkdirSync(merchDir, { recursive: true });
 
 const IMAGE_FILE_RE = /^[a-z0-9-]+\.(jpg|png|gif|webp)$/;
 
@@ -127,8 +125,8 @@ merchPublicRouter.get('/', requirePersonAuth, (req: any, res) => {
 merchPublicRouter.get('/images/:file', requirePersonAuth, (req, res) => {
   const file = String(req.params.file);
   if (!IMAGE_FILE_RE.test(file)) return res.status(400).send('Ungültiger Dateiname');
-  const full = path.join(merchDir, file);
-  if (!path.resolve(full).startsWith(path.resolve(merchDir) + path.sep) || !fs.existsSync(full)) {
+  const full = path.join(teamFilesDir('merch'), file);
+  if (!path.resolve(full).startsWith(path.resolve(teamFilesDir('merch')) + path.sep) || !fs.existsSync(full)) {
     return res.status(404).send('Nicht gefunden');
   }
   res.setHeader('Cache-Control', 'private, max-age=86400');
@@ -293,7 +291,7 @@ merchAdminRouter.post('/products/:id/images', async (req: any, res) => {
     const detected = detectImageMagic(buffer.subarray(0, 12));
     if (!detected) return res.status(400).json({ error: 'Datei ist kein gültiges Bild (JPG, PNG, GIF oder WebP).' });
     const filename = `p${productId}-${Date.now()}-${crypto.randomBytes(6).toString('hex')}${detected.ext}`;
-    fs.writeFileSync(path.join(merchDir, filename), buffer);
+    fs.writeFileSync(path.join(teamFilesDir('merch'), filename), buffer);
     const maxSort = (db.prepare('SELECT COALESCE(MAX(sort_order), -1) AS m FROM merch_product_images WHERE product_id = ?').get(productId) as { m: number }).m;
     db.prepare('INSERT INTO merch_product_images (product_id, file, sort_order) VALUES (?, ?, ?)').run(productId, filename, maxSort + 1);
     syncMainImage(productId);
@@ -308,7 +306,7 @@ merchAdminRouter.delete('/products/:id/images/:imageId', (req, res) => {
   const img = db.prepare('SELECT file FROM merch_product_images WHERE id = ? AND product_id = ?').get(req.params.imageId, productId) as { file: string } | undefined;
   if (!img) return res.status(404).json({ error: 'Foto nicht gefunden' });
   db.prepare('DELETE FROM merch_product_images WHERE id = ?').run(req.params.imageId);
-  if (IMAGE_FILE_RE.test(img.file)) fs.rm(path.join(merchDir, img.file), { force: true }, () => {});
+  if (IMAGE_FILE_RE.test(img.file)) fs.rm(path.join(teamFilesDir('merch'), img.file), { force: true }, () => {});
   syncMainImage(productId);
   res.json({ success: true, images: productImages(productId) });
 });

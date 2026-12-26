@@ -49,12 +49,15 @@ test('Google-Anmeldung über HTTP', async (t) => {
     ADMIN_PASSWORD: 'TemporaryFixturePassword1!', JWT_SECRET: 'isolated-test-session-secret-not-for-production',
     GOOGLE_CLIENT_ID: CLIENT_ID, GOOGLE_CLIENT_SECRET: 'test-secret',
   });
-  const { db } = await import('../src/db/index.ts');
+  const { getTeamDb } = await import('../src/db/index.ts');
+  const { DEFAULT_TEAM_ID, teamContext } = await import('../src/db/teams.ts');
+  const db = getTeamDb(DEFAULT_TEAM_ID);
   const { googleAuthRouter } = await import('../src/api/routes/googleAuth.ts');
   const { publicRouter } = await import('../src/api/routes/member.ts');
   const { default: express } = await import('express');
   const { default: cookieParser } = await import('cookie-parser');
   const app = express();
+  app.use(teamContext);
   app.use(express.json(), cookieParser());
   app.use('/api/public/auth/google', googleAuthRouter);
   app.use('/api/public', publicRouter);

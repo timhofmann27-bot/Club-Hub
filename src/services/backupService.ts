@@ -1,8 +1,8 @@
 import fs from 'fs';
 import path from 'path';
 import type Database from 'better-sqlite3';
+import { teamBackupDir } from '../db/teams.ts';
 
-const DEFAULT_BACKUP_DIR = path.join(process.cwd(), 'backups');
 const MAX_BACKUPS = 10;
 
 export interface BackupInfo {
@@ -17,7 +17,7 @@ export interface BackupInfo {
  */
 export async function createDatabaseBackup(
   database?: Database.Database,
-  backupDir = DEFAULT_BACKUP_DIR
+  backupDir = teamBackupDir()
 ): Promise<{ filename: string; size: number }> {
   if (!fs.existsSync(backupDir)) {
     fs.mkdirSync(backupDir, { recursive: true });
@@ -43,7 +43,7 @@ export async function createDatabaseBackup(
   };
 }
 
-export function listDatabaseBackups(backupDir = DEFAULT_BACKUP_DIR): BackupInfo[] {
+export function listDatabaseBackups(backupDir = teamBackupDir()): BackupInfo[] {
   if (!fs.existsSync(backupDir)) {
     return [];
   }
@@ -63,7 +63,7 @@ export function listDatabaseBackups(backupDir = DEFAULT_BACKUP_DIR): BackupInfo[
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 }
 
-export function cleanOldBackups(backupDir = DEFAULT_BACKUP_DIR, max = MAX_BACKUPS): void {
+export function cleanOldBackups(backupDir = teamBackupDir(), max = MAX_BACKUPS): void {
   if (!fs.existsSync(backupDir)) return;
 
   const backups = fs

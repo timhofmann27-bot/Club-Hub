@@ -15,14 +15,14 @@ test('Zugangsanfrage genehmigen, auch nach früher abgebrochener Freigabe', asyn
   const approveRegistration = (database: any, id: number) => approve(database, id, (text) => `verschlüsselt:${text}`);
 
   // Stand der Live-Datenbank nachstellen: Spalte fehlt, Person ist schon da.
-  const { db: old } = await import('../src/db/index.ts');
+  const { getTeamDb } = await import('../src/db/index.ts');
+  const old = getTeamDb('1');
   old.exec('ALTER TABLE registration_requests DROP COLUMN person_id');
   old.prepare("INSERT INTO registration_requests (name) VALUES ('Max Mustermann')").run();
   const left = Number(old.prepare("INSERT INTO persons (name, username) VALUES ('Max Mustermann', 'max.mustermann')").run().lastInsertRowid);
   old.close();
 
-  const again = '../src/db/index.ts?migrated';
-  const { db } = await import(again);
+  const db: any = getTeamDb('1'); // neu öffnen = Migrationen laufen erneut
   t.after(() => {
     db.close();
     process.chdir(previousCwd);

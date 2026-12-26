@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { db, encrypt, decrypt } from '../../db/index.ts';
+import { teamFilesDir } from '../../db/teams.ts';
 import bcrypt from '../bcryptCompat.ts';
 import jwt from 'jsonwebtoken';
 import QRCode from 'qrcode';
@@ -2394,12 +2395,6 @@ publicRouter.get('/calendar/sync/:syncToken', (req, res) => {
   }
 });
 
-// Ensure photos directory exists
-const photosDir = path.join(process.cwd(), 'data', 'photos');
-if (!fs.existsSync(photosDir)) {
-  fs.mkdirSync(photosDir, { recursive: true });
-}
-
 // POST /api/public/events/suggest — submit event suggestions
 publicRouter.post('/events/suggest', requirePersonAuth, (req: any, res) => {
   try {
@@ -2461,7 +2456,7 @@ publicRouter.get('/photos/:filename', (req, res) => {
   if (filename.includes('/') || filename.includes('..') || filename.includes('\\')) {
     return res.status(400).send('Ungültiger Dateiname');
   }
-  const filePath = path.join(process.cwd(), 'data', 'photos', filename);
+  const filePath = path.join(teamFilesDir('photos'), filename);
   if (!fs.existsSync(filePath)) {
     return res.status(404).send('Datei nicht gefunden');
   }
@@ -2519,12 +2514,12 @@ publicRouter.post('/events/:id/photos', requirePersonAuth, async (req: any, res)
     // Use a random filename with the real extension detected from magic bytes
     // — NEVER the extension from the client header.
     const filename = `${eventId}-${Date.now()}-${crypto.randomBytes(8).toString('hex')}${detected.ext}`;
-    const filePath = path.join(photosDir, filename);
+    const filePath = path.join(teamFilesDir('photos'), filename);
 
     // Make sure the resolved path is still under photosDir (defeats traversal
     // even if path.join is somehow fooled by a weird filename).
     const resolved = path.resolve(filePath);
-    if (!resolved.startsWith(path.resolve(photosDir) + path.sep)) {
+    if (!resolved.startsWith(path.resolve(teamFilesDir('photos')) + path.sep)) {
       return res.status(400).json({ error: 'Ungültiger Dateipfad' });
     }
 
@@ -2602,7 +2597,7 @@ publicRouter.delete('/events/:id/photos/:photoId', requirePersonAuth, (req: any,
     }
 
     // Delete file
-    const filePath = path.join(photosDir, photo.filename);
+    const filePath = path.join(teamFilesDir('photos'), photo.filename);
     if (fs.existsSync(filePath)) {
       fs.unlinkSync(filePath);
     }

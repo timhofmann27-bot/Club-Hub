@@ -4,7 +4,8 @@ import { createServer as createViteServer } from 'vite';
 import path from 'path';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
-import { db } from './src/db/index.ts';
+import { openAllTeams } from './src/db/index.ts';
+import { forEachTeam } from './src/db/teams.ts';
 import { apiRouter } from './src/api/index.ts';
 import { PERMISSIONS_POLICY } from './src/api/permissionsPolicy.ts';
 import { checkAndSendDeadlineReminders } from './src/services/reminderService.ts';
@@ -14,6 +15,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 async function startServer() {
+  openAllTeams();
   const app = express();
   const PORT = Number(process.env.PORT) || 3001;
 
@@ -181,16 +183,10 @@ async function startServer() {
 
     // Deadline reminder & auto-strikes scheduler — runs every 15 minutes
     const INTERVAL_MS = 15 * 60 * 1000;
-    const runReminders = () => {
-      checkAndSendDeadlineReminders().catch(err =>
-        console.error('[Reminder] Fehler beim Prüfen der Fristen:', err)
-      );
-      checkAndSendDailyDigest().catch(err =>
-        console.error('[Digest] Fehler beim Senden des Tages-Überblicks:', err)
-      );
-      checkAndSendScheduledInvitationSteps().catch(err =>
-        console.error('[InvitationSteps] Fehler beim automatischen Senden geplanter Stufen:', err)
-      );
+    const runReminders = async () => {
+      await forEachTeam('Reminder', checkAndSendDeadlineReminders);
+      await forEachTeam('Digest', () => checkAndSendDailyDigest());
+      await forEachTeam('InvitationSteps', () => checkAndSendScheduledInvitationSteps());
     };
     runReminders(); // run once on startup to catch any missed windows
     setInterval(runReminders, INTERVAL_MS);

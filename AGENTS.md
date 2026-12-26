@@ -67,8 +67,11 @@ Die API war urspr"unglich ein 1219-Zeilen-Monolith in `src/api/index.ts`. Sie wu
 
 ### Datenbank
 - SQLite via `better-sqlite3` mit WAL-Modus
-- Datei: `data/data.db`
-- Migrationen sind inline in `src/db/index.ts` und idempotent (try/catch mit `duplicate column name`-Check)
+- **Eine Datenbankdatei pro Team** (`src/db/teams.ts`, Plan `docs/PLAN_TEAMS.md`): Team 1 (der ursprüngliche Verein) liegt in `data/data.db`, `data/photos`, `data/merch`; weitere unter `data/teams/<id>/` mit gleichem Aufbau.
+- `db` aus `src/db/index.ts` zeigt auf das Team der laufenden Anfrage und **wirft ohne Team-Kontext**. Nie auf Modulebene benutzen und Statements nie dort zwischenspeichern. API: Middleware `teamContext` (erste in `helpers.ts`), Hintergrundjobs: `forEachTeam`, Skripte/Tests: `runInTeam` oder `getTeamDb(id)`.
+- Bilder- und Backup-Ordner nur über `teamFilesDir()`/`teamBackupDir()`, nie `data/...` fest verdrahten.
+- Bis Etappe 2 gibt es nur Team 1; ein vom Browser genanntes Team darf erst mit Mitgliedschaftsprüfung gelten. Tests: `tests/teams.test.ts`.
+- Migrationen stehen in `src/db/schema.ts` (`initSchema`, läuft je Team beim Öffnen) und sind idempotent (try/catch mit `duplicate column name`-Check)
 - **Niemals** Schema-Dateien l"oschen oder Migrationen zur"uckdrehen ohne Backup
 
 ### Web-Push & Offline
@@ -111,7 +114,8 @@ Die API war urspr"unglich ein 1219-Zeilen-Monolith in `src/api/index.ts`. Sie wu
 |-------|-------|
 | `server.ts` | Express-App-Einstieg |
 | `start.ts` | L"adt `.env.local`, startet Server |
-| `src/db/index.ts` | DB-Initialisierung + alle Migrationen |
+| `src/db/schema.ts` | Schema + alle Migrationen |
+| `src/db/index.ts` / `teams.ts` | DB-Verbindung und Kontext pro Team |
 | `src/api/middleware.ts` | JWT_SECRET-Validierung (prozess-beendend bei Fehlen!) |
 | `src/api/schemas.ts` | Zentralisierte Zod-Validierung |
 | `src/sw.ts` | Service Worker (Precache + Push/notificationclick) |
@@ -156,7 +160,7 @@ Vor jedem Deploy oder DB-Schema-Update:
 ```bash
 node scripts/backup-db.js
 ```
-Erstellt `backups/data-<timestamp>.db`, beh"alt die letzten 10 Backups.
+Sichert alle Teams: `backups/data-<timestamp>.db` und Bilder in `backups/files-<timestamp>/` (Team 1), weitere unter `backups/teams/<id>/`. Je Team bleiben die letzten 10 Stände.
 
 ## Club-Hub (echte Artikel)
 
@@ -172,7 +176,7 @@ Verkauft echte Artikel (Sticker, Anstecker, Shirts …); die App nimmt nur Beste
 
 ## Strafenkatalog & Strafen
 
-Strikes (Punkte-Abmahnungen) sind abgeschafft. Stattdessen gibt es **Strafen**: ein Eintrag aus dem Strafenkatalog plus optional **entweder** eine **Sachstrafe** (Freitext, `in_kind_penalty`) **oder** eine **Geldstrafe** (`amount_cents`, 1 ct … 1.000 €; nie beides, `penaltyCatalogSchema` prüft das), **ohne Punkte**. Logik/Anzeige in `src/lib/penaltyCatalog.ts` (`penaltyKind`, `penaltyDetail`, `describePenalty`, `penaltyStatusLabel` – „Bezahlt“ statt „Erledigt“ bei Geld, `sumOpenMoney`), Baustein `src/components/PenaltyDetail.tsx`. Alte Freitexte, die nur ein Betrag mit € sind („10€“), wandelt `src/db/index.ts` einmalig in `amount_cents` um (`parseEuroPenaltyText`; „10“ ohne € bleibt Text). Offene Summe: Reiter „Strafen“ (Admin) und „Noch zu zahlen“ in „Meine Strafen“. Alles liegt unter `/strafenkatalog` (`src/pages/PenaltyCatalog.tsx`), Reiter „Katalog“ | „Strafen“ (`Tabs swipeable`). Mitglieder sehen nur aktive Katalogeinträge, lesend, ohne Reiter – die Route ist absichtlich **nicht** `adminOnly` in `src/lib/navigation.ts`.
+Strikes (Punkte-Abmahnungen) sind abgeschafft. Stattdessen gibt es **Strafen**: ein Eintrag aus dem Strafenkatalog plus optional **entweder** eine **Sachstrafe** (Freitext, `in_kind_penalty`) **oder** eine **Geldstrafe** (`amount_cents`, 1 ct … 1.000 €; nie beides, `penaltyCatalogSchema` prüft das), **ohne Punkte**. Logik/Anzeige in `src/lib/penaltyCatalog.ts` (`penaltyKind`, `penaltyDetail`, `describePenalty`, `penaltyStatusLabel` – „Bezahlt“ statt „Erledigt“ bei Geld, `sumOpenMoney`), Baustein `src/components/PenaltyDetail.tsx`. Alte Freitexte, die nur ein Betrag mit € sind („10€“), wandelt `src/db/schema.ts` einmalig in `amount_cents` um (`parseEuroPenaltyText`; „10“ ohne € bleibt Text). Offene Summe: Reiter „Strafen“ (Admin) und „Noch zu zahlen“ in „Meine Strafen“. Alles liegt unter `/strafenkatalog` (`src/pages/PenaltyCatalog.tsx`), Reiter „Katalog“ | „Strafen“ (`Tabs swipeable`). Mitglieder sehen nur aktive Katalogeinträge, lesend, ohne Reiter – die Route ist absichtlich **nicht** `adminOnly` in `src/lib/navigation.ts`.
 - **Katalog:** Tabelle `penalty_catalog` (Titel eindeutig, `is_active` = „Sichtbar“, `sort_order`). Die alte Spalte `points` bleibt stehen, wird aber nicht mehr gelesen/geschrieben. Admin-CRUD `/api/admin/penalty-catalog` (`requireFullAdmin`, Audit `PENALTY_CATALOG_*`), Lesen `/api/public/penalty-catalog`; Logik `src/services/penaltyCatalogService.ts`.
 - **Vergeben** nur aus dem Katalog: Knopf „Vergeben“ an aktiven Einträgen → Sheet mit `MemberMultiSelect` (`src/components/MemberMultiSelect.tsx`), Aktion und Notiz optional. `POST /api/admin/penalties` → je Person In-App-Benachrichtigung + Push (`critical`, Kategorie `penalties`), Audit `PENALTY_ISSUED`.
 - **Tabelle `penalties`:** Titel + Sachstrafe/Betrag als **Snapshot** (spätere Katalogänderungen ändern vergebene Strafen nicht, `catalog_id` → `ON DELETE SET NULL`), Notiz verschlüsselt (`encrypt`), `status` `open` → `done` („Erledigt“) bzw. `revoked` („Aufheben“ bei Fehlvergabe), `resolved_at`/`resolved_by_admin_id`. `GET /api/admin/penalties?status=open|done|all`, `PATCH /api/admin/penalties/:id` (Audit `PENALTY_STATUS`). Logik `src/services/penaltyService.ts`, Schemas `issuePenaltySchema`/`penaltyStatusSchema`.
@@ -208,7 +212,7 @@ docker exec vereinsrunde-app node scripts/usage-report.js   # im laufenden Conta
 ## Was NIEMALS ge"andert werden sollte
 
 1. **Bestehende API-Routen** ohne R"uckw"artskompatibilit"at pr"ufen
-2. **SQLite-Schema** ohne Migration in `src/db/index.ts`
+2. **SQLite-Schema** ohne Migration in `src/db/schema.ts`
 3. **JWT_SECRET** in einer laufenden Instanz (alle Sessions werden ung"ultig)
 4. **Cookie-Settings** (`httpOnly`, `secure`, `sameSite`) – diese sind absichtlich streng
 

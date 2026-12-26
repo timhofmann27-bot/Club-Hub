@@ -12,12 +12,15 @@ test('password reset API (isolated SQLite and HTTP server)', async (t) => {
   process.chdir(isolatedDir);
   process.env.ADMIN_PASSWORD = 'TemporaryFixturePassword1!';
   process.env.JWT_SECRET = 'isolated-test-session-secret-not-for-production';
-  const { db } = await import('../src/db/index.ts');
+  const { getTeamDb } = await import('../src/db/index.ts');
+  const { DEFAULT_TEAM_ID, teamContext } = await import('../src/db/teams.ts');
+  const db = getTeamDb(DEFAULT_TEAM_ID);
   const { passwordResetRouter } = await import('../src/api/routes/passwordReset.ts');
   const { default: express } = await import('express');
   const { default: cookieParser } = await import('cookie-parser');
   const { csrfProtection } = await import('../src/api/csrf.ts');
   const app = express();
+  app.use(teamContext);
   app.use(express.json());
   app.use(cookieParser());
   app.use('/api', csrfProtection());

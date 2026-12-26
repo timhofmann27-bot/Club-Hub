@@ -79,6 +79,9 @@ Nur Code-Änderungen ohne neuen Build (z. B. Docs) brauchen kein Deploy.
 
 Cron (root): täglich 03:20 UTC, `scripts/backup-db.js` im Container, Retention
 10 Dateien im Skript. Log: `/var/log/vereinsrunde-backup.log`.
+Gesichert werden alle Teams, Datenbank und Bilder (`files-<zeit>/`); weitere
+Teams liegen unter `backups/teams/<id>/`. Bilder zurückspielen: `photos/` und
+`merch/` aus `files-<zeit>/` nach `data/` kopieren.
 Restore: Container stoppen, `data/data.db` durch die gewählte Datei aus
 `backups/` ersetzen (WAL-Dateien `-wal`/`-shm` löschen), Container starten.
 

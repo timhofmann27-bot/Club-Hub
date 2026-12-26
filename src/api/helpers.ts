@@ -2,6 +2,7 @@ import { Router } from 'express';
 import bcrypt from './bcryptCompat.ts';
 import jwt from 'jsonwebtoken';
 import { db, encrypt, decrypt } from '../db/index.ts';
+import { teamContext } from '../db/teams.ts';
 export { db, encrypt, decrypt };
 import { SPORT_TYPE_KEYS } from '../lib/eventTypes.ts';
 import { readEventTypes } from '../services/eventTypeService.ts';
@@ -17,6 +18,9 @@ import { buildLoginRateLimitKey, buildTwoFactorRateLimitKey, normalizeLoginIdent
 import { routeLinkSchema } from './schemas.ts';
 
 export const apiRouter = Router();
+
+// Zuerst das Team festlegen: Alles danach greift über `db` darauf zu.
+apiRouter.use(teamContext);
 
 export const JWT_SECRET = process.env.JWT_SECRET || process.env.SESSION_SECRET;
 if (!JWT_SECRET) {
@@ -62,29 +66,6 @@ apiRouter.use((req: any, res: any, next: any) => {
   }
   next();
 });
-
-// Token blacklist for revocation
-db.exec(`
-  CREATE TABLE IF NOT EXISTS token_blacklist (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    token_hash TEXT UNIQUE NOT NULL,
-    expires_at DATETIME NOT NULL,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-  )
-`);
-
-// Audit log table
-db.exec(`
-  CREATE TABLE IF NOT EXISTS audit_log (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
-    user_type TEXT,
-    user_id INTEGER,
-    action TEXT NOT NULL,
-    details TEXT,
-    ip_address TEXT
-  )
-`);
 
 export function logAudit(userType: string | null, userId: number | null, action: string, details: object, ipAddress: string | undefined) {
   db.prepare('INSERT INTO audit_log (user_type, user_id, action, details, ip_address) VALUES (?, ?, ?, ?, ?)')

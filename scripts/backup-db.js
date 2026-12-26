@@ -1,45 +1,88 @@
+#!/usr/bin/env node
+// Backup aller Teams: Datenbank (Online-Backup, WAL-sicher) und Bilder.
+//
+//   backups/data-<zeit>.db              Team 1 (Datenbank)
+//   backups/files-<zeit>/{photos,merch} Team 1 (Bilder)
+//   backups/teams/<id>/…                weitere Teams, gleicher Aufbau
+//
+// Unveränderte Bilder werden mit dem vorigen Stand per Hardlink geteilt und
+// brauchen keinen zusätzlichen Platz. Pro Team bleiben die letzten 10 Stände.
 import fs from 'fs';
 import path from 'path';
 import Database from 'better-sqlite3';
 
 const DATA_DIR = path.join(process.cwd(), 'data');
 const BACKUP_DIR = path.join(process.cwd(), 'backups');
-const DB_FILE = path.join(DATA_DIR, 'data.db');
+const KEEP = 10;
 
-async function backup() {
-  if (!fs.existsSync(DB_FILE)) {
-    console.error('Database not found at', DB_FILE);
-    process.exit(1);
+const names = (dir, pattern) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => pattern.test(f)).sort() : []);
+
+function backupFiles(sourceDir, targetDir, stamp) {
+  const previous = names(targetDir, /^files-\d{4}-[\dTZ-]+$/).at(-1);
+  const final = path.join(targetDir, `files-${stamp}`);
+  const partial = `${final}.unvollstaendig`;
+  let count = 0;
+  for (const kind of ['photos', 'merch']) {
+    const from = path.join(sourceDir, kind);
+    if (!fs.existsSync(from)) continue;
+    fs.mkdirSync(path.join(partial, kind), { recursive: true });
+    for (const entry of fs.readdirSync(from, { withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      const source = path.join(from, entry.name);
+      const target = path.join(partial, kind, entry.name);
+      const old = previous && path.join(targetDir, previous, kind, entry.name);
+      try {
+        const size = fs.statSync(source).size;
+        // Bilder bekommen beim Hochladen einen Zufallsnamen und ändern sich nie.
+        if (old && fs.existsSync(old) && fs.statSync(old).size === size) fs.linkSync(old, target);
+        else fs.copyFileSync(source, target);
+        count++;
+      } catch (err) {
+        if (err.code !== 'ENOENT') throw err; // während des Backups gelöscht
+      }
+    }
   }
+  if (count > 0) fs.renameSync(partial, final);
+  else fs.rmSync(partial, { recursive: true, force: true });
+  return count;
+}
 
-  if (!fs.existsSync(BACKUP_DIR)) {
-    fs.mkdirSync(BACKUP_DIR, { recursive: true });
-  }
-
-  const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const backupFile = path.join(BACKUP_DIR, `data-${timestamp}.db`);
-
-  const db = new Database(DB_FILE);
-  try {
-    await db.backup(backupFile);
-    console.log('Online WAL backup created:', backupFile);
-  } finally {
-    db.close();
-  }
-
-  // Keep only last 10 backups
-  const backups = fs.readdirSync(BACKUP_DIR)
-    .filter(f => f.startsWith('data-') && f.endsWith('.db'))
-    .map(f => ({ name: f, time: fs.statSync(path.join(BACKUP_DIR, f)).mtime.getTime() }))
-    .sort((a, b) => b.time - a.time);
-
-  for (let i = 10; i < backups.length; i++) {
-    fs.unlinkSync(path.join(BACKUP_DIR, backups[i].name));
-    console.log('Removed old backup:', backups[i].name);
+function removeOld(targetDir) {
+  for (const pattern of [/^data-.+\.db$/, /^files-\d{4}-[\dTZ-]+$/]) {
+    for (const name of names(targetDir, pattern).slice(0, -KEEP)) {
+      fs.rmSync(path.join(targetDir, name), { recursive: true, force: true });
+      console.log('Altes Backup entfernt:', name);
+    }
   }
 }
 
-backup().catch((err) => {
-  console.error('Backup failed:', err);
-  process.exit(1);
-});
+async function backupTeam(id, sourceDir, targetDir) {
+  fs.mkdirSync(targetDir, { recursive: true, mode: 0o700 });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const file = path.join(targetDir, `data-${stamp}.db`);
+  const db = new Database(path.join(sourceDir, 'data.db'), { fileMustExist: true });
+  try {
+    await db.backup(file);
+  } finally {
+    db.close();
+  }
+  const count = backupFiles(sourceDir, targetDir, stamp);
+  removeOld(targetDir);
+  console.log(`Team ${id}: ${file} (${count} Bilder)`);
+}
+
+const teams = [['1', DATA_DIR, BACKUP_DIR]];
+for (const id of names(path.join(DATA_DIR, 'teams'), /^[a-z0-9][a-z0-9-]{0,39}$/)) {
+  const dir = path.join(DATA_DIR, 'teams', id);
+  if (id !== '1' && fs.existsSync(path.join(dir, 'data.db'))) teams.push([id, dir, path.join(BACKUP_DIR, 'teams', id)]);
+}
+
+for (const team of teams) {
+  try {
+    await backupTeam(...team);
+  } catch (err) {
+    // Die übrigen Teams trotzdem sichern, den Fehler aber melden.
+    console.error(`Backup für Team ${team[0]} fehlgeschlagen:`, err);
+    process.exitCode = 1;
+  }
+}
