@@ -4,11 +4,11 @@ import toast from 'react-hot-toast';
 import { ChevronRight, Trash2 } from 'lucide-react';
 import Panel from '../ui/Panel';
 import Button from '../ui/Button';
-import { Input, Select, Textarea } from '../ui/Field';
+import { Input, Textarea } from '../ui/Field';
 import AppearancePanel from './AppearancePanel';
 import { putProfile, type Profile } from './profileData';
 
-type EditableFields = Pick<Profile, 'name' | 'skill_level' | 'bio' | 'interests'>;
+type EditableFields = Pick<Profile, 'name' | 'bio' | 'interests'>;
 
 interface ProfileEditTabProps {
   profile: Profile;
@@ -19,13 +19,12 @@ interface ProfileEditTabProps {
 
 /**
  * Reiter „Ändern“ – für Mitglieder und Admins gleich: Anzeigename,
- * Erfahrungslevel, Bio, Interessen, Profilbild und Darstellung.
+ * Bio, Interessen, Profilbild und Darstellung.
  * Anmeldung (Anmeldename, Passwort, Fingerabdruck, Konto löschen) liegt in den Einstellungen.
  */
 export default function ProfileEditTab({ profile, onSaved, avatarSaving, onRemoveAvatar }: ProfileEditTabProps) {
   const [form, setForm] = useState<Required<{ [K in keyof EditableFields]: string }>>({
     name: profile.name || '',
-    skill_level: profile.skill_level || '',
     bio: profile.bio || '',
     interests: profile.interests || '',
   });
@@ -52,13 +51,6 @@ export default function ProfileEditTab({ profile, onSaved, avatarSaving, onRemov
       <Panel label="Profil & Persönliches">
         <form onSubmit={save} className="space-y-4">
           <Input id="profil-name" label="Anzeigename" autoComplete="name" value={form.name} onChange={set('name')} />
-          <Select id="profil-skill" label="Erfahrungslevel" value={form.skill_level} onChange={set('skill_level')}>
-            <option value="">Nicht angegeben</option>
-            <option value="Anfänger">Anfänger</option>
-            <option value="Fortgeschritten">Fortgeschritten</option>
-            <option value="Experte">Experte</option>
-            <option value="Profi">Profi</option>
-          </Select>
           <Textarea id="profil-bio" label="Bio" rows={3} placeholder="Erzähl etwas über dich …" value={form.bio} onChange={set('bio')} />
           <Input id="profil-interests" label="Interessen" placeholder="z. B. Wandern, Programmieren, Lesen …" value={form.interests} onChange={set('interests')} />
           <Button type="submit" variant="primary" block loading={saving}>

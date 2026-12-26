@@ -30,13 +30,8 @@ export interface Person {
     description: string;
     icon: string;
   }[];
-  rank?: {
-    title: string;
-    color: string;
-  };
   equipped_title?: string | null;
   equipped_calling_card?: string | null;
   coins?: number;
-  skill_level?: string;
   interests?: string;
 }

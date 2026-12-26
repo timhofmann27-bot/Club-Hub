@@ -8,7 +8,7 @@ import bcrypt from '../bcryptCompat.ts';
 import crypto from 'crypto';
 import { z } from 'zod';
 import QRCode from 'qrcode';
-import { JWT_SECRET, isProd, logAudit, requireAuth, requireFullAdmin, awardXP, calculateAchievementsForPerson, calculateRankForAchievements, geocodeLocation, HAS_APP_ACCOUNT_SQL, personHasAppAccount } from '../helpers.ts';
+import { JWT_SECRET, isProd, logAudit, requireAuth, requireFullAdmin, awardXP, calculateAchievementsForPerson, geocodeLocation, HAS_APP_ACCOUNT_SQL, personHasAppAccount } from '../helpers.ts';
 import { z as zod } from 'zod';
 import { normalizeLoginIdentifier } from '../../lib/authIdentifiers.ts';
 import { importTeamAccounts } from '../../db/accounts.ts';
@@ -743,8 +743,7 @@ adminRouter.get('/persons', requireFullAdmin, (req, res) => {
   `).all() as any[];
   const enriched = persons.map(p => {
     const achievements = calculateAchievementsForPerson(p.id);
-    const rank = calculateRankForAchievements(achievements.length);
-    return { ...p, achievements, rank };
+    return { ...p, achievements };
   });
   res.json(enriched);
 });

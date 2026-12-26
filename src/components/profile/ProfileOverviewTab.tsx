@@ -33,7 +33,7 @@ export function OtherProfileOverview({ profile }: { profile: Profile }) {
           </ul>
         </Panel>
       )}
-      {(profile.bio || profile.interests || profile.skill_level) && <AboutPanel profile={profile} />}
+      {(profile.bio || profile.interests) && <AboutPanel profile={profile} />}
     </>
   );
 }
@@ -69,7 +69,7 @@ export function OwnProfileOverview({ profile, pendingCount, leaderboard, myId, o
 
       <Leaderboard leaderboard={leaderboard} myId={myId} />
 
-      {(profile.bio || profile.interests || profile.skill_level) ? (
+      {(profile.bio || profile.interests) ? (
         <AboutPanel profile={profile} />
       ) : (
         <Panel label="Über mich">

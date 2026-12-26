@@ -40,7 +40,6 @@ function PersonRow({
           <span className="block truncate text-[0.9375rem] font-semibold text-text">{person.name}</span>
           <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
             <span className="truncate text-sm text-text-dim">{person.username ? `@${person.username}` : "Kein Benutzername"}</span>
-            {person.skill_level && <Sticker tone="accent" className="hidden min-[400px]:inline-flex">{person.skill_level}</Sticker>}
           </span>
         </span>
       </Link>

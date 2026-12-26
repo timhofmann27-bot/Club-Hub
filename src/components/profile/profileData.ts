@@ -2,7 +2,6 @@ import {
   CheckCircle, Crown, Compass, Trophy, Megaphone, Zap, Sun, Flame, ShieldCheck,
 } from 'lucide-react';
 import { eventTypeLabel } from '../../lib/eventTypeStyle';
-import type { StatusTone } from '../../lib/rsvpStatus';
 
 /** Gemeinsame Typen, Konstanten und Helfer der Profilseite (src/pages/MemberProfile.tsx). */
 export interface Achievement {
@@ -20,7 +19,6 @@ export interface AchievementProgress {
   earned: boolean;
 }
 
-export interface Rank { title: string; color: string; }
 
 export interface Profile {
   id?: number;
@@ -31,7 +29,6 @@ export interface Profile {
   email?: string;
   achievements?: Achievement[];
   achievementProgress?: AchievementProgress[];
-  rank?: Rank;
   coins?: number;
   equipped_title?: string | null;
   equipped_calling_card?: string | null;
@@ -41,7 +38,6 @@ export interface Profile {
   // Nur bei fremden Profilen
   attended_count?: number;
   attended_by_type?: Record<string, number>;
-  skill_level?: string;
   bio?: string;
   interests?: string;
 }
@@ -57,15 +53,6 @@ export const ALL_ACHIEVEMENTS = [
   { id: 'streak_master', title: 'Dauerbrenner', description: '3er-Zusage-Strähne in Folge.', icon: Flame },
   { id: 'veteran', title: 'Veteranen-Status', description: 'An 10 Aktionen teilgenommen.', icon: ShieldCheck },
 ];
-
-/** Rang → Sticker-Ton (der Server liefert noch Alt-Klassen in `rank.color`). */
-export const RANK_TONE: Record<string, StatusTone> = {
-  Rekrut: 'neutral',
-  'Gefährte': 'success',
-  'GefÃ¤hrte': 'success',
-  Veteran: 'warning',
-  Kommandant: 'accent',
-};
 
 /** Eine Aktion gilt im Profil als relevant, solange sie nicht länger als 4 h vorbei ist. */
 export const RELEVANT_WINDOW_MS = 4 * 60 * 60 * 1000;

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  User, Check, Camera, ShieldCheck, ArrowLeft, QrCode, Link2, ChevronRight, RefreshCw,
+  User, Check, Camera, ArrowLeft, QrCode, Link2, ChevronRight, RefreshCw,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import toast from 'react-hot-toast';
@@ -17,14 +17,14 @@ import { Input } from '../components/ui/Field';
 import { useAuth } from '../contexts/AuthContext';
 import { respondRsvp } from '../lib/offlineRsvp';
 import { useDeclineReason } from '../hooks/useDeclineReason.tsx';
-import { normalizeRsvpStatus, rsvpMeta, type StatusTone } from '../lib/rsvpStatus';
+import { normalizeRsvpStatus, rsvpMeta } from '../lib/rsvpStatus';
 import { PageSkeleton } from '../components/ui/Skeleton';
 import { haptics } from '../lib/haptics';
 import { cn } from '../lib/utils';
 import type { InvitationWithEvent } from '../types';
 import type { LeaderboardEntry } from '../components/profile/Leaderboard';
 import {
-  putProfile, resizeImageToDataUrl, RANK_TONE, RELEVANT_WINDOW_MS,
+  putProfile, resizeImageToDataUrl, RELEVANT_WINDOW_MS,
   type Profile, type ProfileTab,
 } from '../components/profile/profileData';
 import { OtherProfileOverview, OwnProfileOverview } from '../components/profile/ProfileOverviewTab';
@@ -254,6 +254,8 @@ export default function MemberProfile() {
     );
   }
 
+  // Ohne `xp` hat der Verein Level und Rangliste ausgeschaltet.
+  const showLevel = typeof profile.xp === 'number';
   const xp = profile.xp || 0;
   const currentLevel = Math.floor(xp / 100) + 1;
   const xpInCurrentLevel = xp % 100;
@@ -264,8 +266,6 @@ export default function MemberProfile() {
   const pendingEvents = relevantEvents.filter(e => normalizeRsvpStatus(e.status) === 'pending');
   const answeredEvents = relevantEvents.filter(e => normalizeRsvpStatus(e.status) !== 'pending');
   const myId = profile.id ?? currentUser?.id ?? null;
-  const rankTone: StatusTone = profile.rank ? RANK_TONE[profile.rank.title] ?? 'neutral' : 'neutral';
-  const rankTitle = profile.rank?.title === 'GefÃ¤hrte' ? 'Gefährte' : profile.rank?.title;
 
   const shareId = isOther ? targetId : myId;
   const shareUrl = shareId ? `${window.location.origin}/profil/${shareId}` : `${window.location.origin}/profil`;
@@ -326,7 +326,6 @@ export default function MemberProfile() {
             <p className="truncate font-display text-xl font-bold leading-tight text-text">{profile.name}</p>
             {profile.username && <p className="truncate text-sm text-text-dim">@{profile.username}</p>}
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {rankTitle && <Sticker tone={rankTone} icon={ShieldCheck}>{rankTitle}</Sticker>}
               {profile.equipped_title && <Sticker tone="accent">{profile.equipped_title}</Sticker>}
             </div>
           </div>
@@ -337,29 +336,31 @@ export default function MemberProfile() {
         )}
 
         {/* Level / XP */}
-        <div className="border-t border-border px-4 py-3">
-          <div className="flex items-baseline justify-between gap-3">
-            <span className="font-display text-micro font-bold uppercase tracking-[0.12em] text-text-dim">
-              Level <span className="bc-number ml-1 text-base text-text">{currentLevel}</span>
-            </span>
-            <span className="text-xs tabular-nums text-text-dim">{xpInCurrentLevel} / 100 XP</span>
+        {showLevel && (
+          <div className="border-t border-border px-4 py-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="font-display text-micro font-bold uppercase tracking-[0.12em] text-text-dim">
+                Level <span className="bc-number ml-1 text-base text-text">{currentLevel}</span>
+              </span>
+              <span className="text-xs tabular-nums text-text-dim">{xpInCurrentLevel} / 100 XP</span>
+            </div>
+            <div
+              className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-elevated"
+              role="progressbar"
+              aria-label="Fortschritt zum nächsten Level"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={xpInCurrentLevel}
+            >
+              <motion.div
+                initial={{ width: 0 }}
+                animate={{ width: `${xpInCurrentLevel}%` }}
+                transition={{ duration: 0.8, ease: 'easeOut' }}
+                className="h-full rounded-full bg-accent"
+              />
+            </div>
           </div>
-          <div
-            className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-elevated"
-            role="progressbar"
-            aria-label="Fortschritt zum nächsten Level"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={xpInCurrentLevel}
-          >
-            <motion.div
-              initial={{ width: 0 }}
-              animate={{ width: `${xpInCurrentLevel}%` }}
-              transition={{ duration: 0.8, ease: 'easeOut' }}
-              className="h-full rounded-full bg-accent"
-            />
-          </div>
-        </div>
+        )}
 
         {/* E1: Visitenkarte — Profil-QR (kodiert /profil/:id, teilbar per Screenshot/Link) */}
         <div className="border-t border-border">

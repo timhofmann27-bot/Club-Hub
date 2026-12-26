@@ -784,6 +784,17 @@ export function initSchema(db: Database.Database, options: { seedAdmin: boolean 
     // Strafen (ersetzen die Strikes): vergebener Katalogeintrag ohne Punkte,
     // Wortlaut als Snapshot, Ablauf offen → erledigt (oder aufgehoben).
     // Die alte Tabelle strikes bleibt unangetastet, wird aber nicht mehr angezeigt.
+    // Punkte, die es pro Anlass nur einmal gibt (awardXPOnce in helpers.ts)
+    `CREATE TABLE IF NOT EXISTS xp_awards (
+      person_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+      reason TEXT NOT NULL,
+      ref_id INTEGER NOT NULL,
+      PRIMARY KEY (person_id, reason, ref_id)
+    ) WITHOUT ROWID`,
+    // Früher schon belohnt: vor Einführung der Tabelle abgegebene Bewertungen und übernommene Aufgaben
+    `INSERT OR IGNORE INTO xp_awards (person_id, reason, ref_id) SELECT person_id, 'rating', event_id FROM event_ratings`,
+    `INSERT OR IGNORE INTO xp_awards (person_id, reason, ref_id)
+       SELECT claimer_person_id, 'checklist', id FROM checklists WHERE claimer_person_id IN (SELECT id FROM persons)`,
     `CREATE TABLE IF NOT EXISTS penalties (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       person_id INTEGER NOT NULL REFERENCES persons(id) ON DELETE CASCADE,

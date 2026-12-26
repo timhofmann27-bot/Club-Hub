@@ -8,12 +8,13 @@ import Button from '../ui/Button';
 import IconButton from '../ui/IconButton';
 import Sticker from '../ui/Sticker';
 import { Input, Select } from '../ui/Field';
+import Toggle from '../ui/Toggle';
 import EventTypesPanel from './EventTypesPanel';
 import { useAuth } from '../../contexts/AuthContext';
 
 /**
  * Reiter „Verein“ (nur Admins): alles, was für den ganzen Verein gilt –
- * Terminarten, Admins, Einladungs-Links, automatische Erinnerungen, Backups.
+ * Terminarten, Admins, Einladungs-Links, Level, automatische Erinnerungen, Backups.
  */
 export default function ClubTab() {
   return (
@@ -21,6 +22,7 @@ export default function ClubTab() {
       <EventTypesPanel />
       <AdminsPanel />
       <InvitesPanel />
+      <LevelsPanel />
       <RemindersPanel />
       <BackupsPanel />
     </div>
@@ -267,6 +269,41 @@ function InvitesPanel() {
           ))}
         </ul>
       )}
+    </Panel>
+  );
+}
+
+function LevelsPanel() {
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    fetch('/api/admin/system-settings')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (d) setEnabled(d.levels_enabled !== '0'); })
+      .catch((e) => console.warn('Fetch failed: /api/admin/system-settings', e));
+  }, []);
+
+  const change = async (next: boolean) => {
+    setEnabled(next);
+    try {
+      const res = await adminFetch('/api/admin/system-settings', { method: 'POST', ...jsonBody({ levels_enabled: next ? '1' : '0' }) });
+      if (!res?.ok) throw new Error('Fehler beim Speichern');
+      toast.success(next ? 'Level eingeschaltet' : 'Level ausgeschaltet');
+    } catch (err: any) {
+      setEnabled(!next);
+      toast.error(err.message || 'Fehler beim Speichern');
+    }
+  };
+
+  return (
+    <Panel label="Level">
+      <Toggle
+        checked={enabled ?? true}
+        onChange={change}
+        disabled={enabled === null}
+        label="Level und Rangliste anzeigen"
+        description="Mitglieder sammeln Punkte fürs Mitmachen. Erfolge und Coins bleiben auch ohne Level."
+      />
     </Panel>
   );
 }

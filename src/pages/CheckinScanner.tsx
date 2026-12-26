@@ -134,7 +134,7 @@ export default function CheckinScanner() {
       }
 
       setStatus('success');
-      setMessage(data.eventTitle ? `${data.eventTitle} · 100 XP erhalten` : '100 XP erhalten');
+      setMessage(data.eventTitle || 'Du bist eingecheckt.');
       vibrate([60, 40, 60]);
       beep(880, 120);
       setTimeout(() => beep(1174, 180), 130);

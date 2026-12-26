@@ -42,7 +42,7 @@ Die API war urspr"unglich ein 1219-Zeilen-Monolith in `src/api/index.ts`. Sie wu
 - **Seiten mit Reitern** halten den Reiter in `?tab=` (verlinkbar aus Push/Benachrichtigungen): `/shop?tab=bestellungen|einstellungen`, `/einstellungen?tab=benachrichtigungen|verein`, `/persons?tab=stuetzpunkte|anfragen`.
 - **Alte URLs leiten weiter** (in `src/App.tsx` bzw. `Dashboard.tsx`): `/stats` → `/orga#statistik`, `/admin/suggestions` → `/orga#vorschlaege`, `/?admin=1` → `/orga`, `/?bearbeiten=<id>` → Aktionsseite, `/admin/shop` → `/shop?tab=bestellungen`, `/persons/requests` und `/registration-requests` → `/persons?tab=anfragen`, `?ansicht=stuetzpunkte` → `?tab=stuetzpunkte`, `/einstellungen?tab=system` → Verein.
 - `AdminLayout` rendert die Seite mit `useOutlet()` (nicht `<Outlet />`) in der Übergangs-Animation – sonst zeigt die ausblendende Seite schon die neue Route (doppelte Dialoge).
-- **Einstellungen** (`src/pages/SettingsPage.tsx`, Reiter in `src/components/settings/`): Konto (Anmeldename, Passwort, Fingerabdruck, 2FA, Abmelden, Konto löschen – für alle gleich) · Benachrichtigungen (Nicht stören, Push-Schalter) · Verein, nur Admins (Terminarten, Admins, Einladungs-Links, automatische Erinnerungen, Backups).
+- **Einstellungen** (`src/pages/SettingsPage.tsx`, Reiter in `src/components/settings/`): Konto (Anmeldename, Passwort, Fingerabdruck, 2FA, Abmelden, Konto löschen – für alle gleich) · Benachrichtigungen (Nicht stören, Push-Schalter) · Verein, nur Admins (Terminarten, Admins, Einladungs-Links, Level, automatische Erinnerungen, Backups).
 - **Profil = wer ich bin** (`src/pages/MemberProfile.tsx`, Reiter in `src/components/profile/`): für Mitglieder und Admins gleich (Admins über `admin_users.person_id`); Name, Bild, Bio, Interessen, Level, Darstellung, Rangliste.
 - **Mitglieder** (`src/pages/Persons.tsx`, Reiter in `src/components/persons/`): Mitglieder · Stützpunkte · Anfragen (die letzten beiden nur Admins; „Anfragen“ nur, solange alte Zugangsanfragen gespeichert sind – neue gibt es nicht mehr, Beitritt nur per Einladung).
 
@@ -189,6 +189,12 @@ Strikes (Punkte-Abmahnungen) sind abgeschafft. Stattdessen gibt es **Strafen**: 
 - **Mitglied:** `GET /api/public/my-penalties` (offen + erledigt, nie aufgehoben) → „Meine Strafen“ im Profil (`src/components/profile/MyPenaltiesPanel.tsx`) und Hinweis „Offene Strafe“ im `DashboardHeader`, solange etwas offen ist (auch im Offline-Cache, Key `club-hub-dashboard-cache-v2`).
 - **Alte Strikes:** Tabelle `strikes` bleibt unangetastet, wird aber nirgends mehr angezeigt; alle `/strikes`-Routen, `active_strikes_count` und die Strike-Dialoge in `Persons.tsx` sind entfernt.
 - Tests: `tests/penaltyCatalog.test.ts`, `tests/penalties.test.ts`, E2E `tests/e2e/penalty-catalog.spec.ts`.
+
+## Level
+
+Ein Level je 100 Punkte (`persons.xp`), Anzeige auf Dashboard, Profil und Rangliste. Den früheren Rang aus Erfolgen („Rekrut“ …) und das selbst gewählte Erfahrungslevel gibt es nicht mehr; Erfolge und Coins bleiben.
+- **Pro Verein abschaltbar:** `system_settings.levels_enabled` (`'0'` = aus), Schalter unter Einstellungen → Verein. Ausgeschaltet liefert die API kein `xp` und eine leere Rangliste – die Oberfläche zeigt Level nur, wenn `xp` eine Zahl ist. Punkte laufen unsichtbar weiter.
+- **Punkte, die man wiederholt auslösen könnte,** über `awardXPOnce` vergeben (`xp_awards`), sonst über `awardXP` (`src/api/helpers.ts`). Keine XP-Zahlen in Toasts oder Hinweistexte schreiben. Tests: `tests/levels.test.ts`.
 
 ## Wischen zum Navigieren (Handy)
 

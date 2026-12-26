@@ -7,7 +7,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { z } from 'zod';
-import { JWT_SECRET, logAudit, requireAuth, requirePersonAuth, awardXP, calculateAchievementsForPerson, calculateAchievementProgress, calculateRankForAchievements, revokeRequestTokens, clearSessionCookies, issueSession, resolveSession, encrypt as helperEncrypt, decrypt as helperDecrypt, apiRouter, loginLimiter, geocodeLocation } from '../helpers.ts';
+import { JWT_SECRET, logAudit, requireAuth, requirePersonAuth, awardXP, calculateAchievementsForPerson, calculateAchievementProgress, awardXPOnce, HAS_APP_ACCOUNT_SQL, levelsEnabled, revokeRequestTokens, clearSessionCookies, issueSession, resolveSession, encrypt as helperEncrypt, decrypt as helperDecrypt, apiRouter, loginLimiter, geocodeLocation } from '../helpers.ts';
 import { adminRouter } from './admin.ts';
 import { handleLogin, handleLogout, updateAccount } from './auth.ts';
 import { importTeamAccounts, isLoginNameFree } from '../../db/accounts.ts';
@@ -53,14 +53,14 @@ publicRouter.get('/members', requirePersonAuth, (req: any, res) => {
   try {
     const members = db.prepare(`
       SELECT id, name, username, avatar_url, equipped_title, xp, skill_level, bio, interests
-      FROM persons
-      WHERE (password_hash IS NOT NULL OR google_id IS NOT NULL)
+      FROM persons p
+      WHERE p.deleted_at IS NULL AND ${HAS_APP_ACCOUNT_SQL}
       ORDER BY name ASC
     `).all() as any[];
 
+    const showLevels = levelsEnabled();
     const sanitized = members.map(m => {
       const xp = m.xp || 0;
-      const level = Math.floor(xp / 100) + 1;
       return {
         id: m.id,
         name: m.name,
@@ -70,8 +70,7 @@ publicRouter.get('/members', requirePersonAuth, (req: any, res) => {
         skill_level: m.skill_level,
         bio: m.bio,
         interests: m.interests,
-        xp,
-        level
+        ...(showLevels && { xp, level: Math.floor(xp / 100) + 1 })
       };
     });
 
@@ -213,7 +212,7 @@ publicRouter.post('/events/:id/rate', requirePersonAuth, (req: any, res) => {
       ON CONFLICT(event_id, person_id) DO UPDATE SET stars = excluded.stars, comment = excluded.comment
     `).run(eventId, personId, stars, comment || null);
 
-    awardXP(personId, 10);
+    awardXPOnce(personId, 'rating', eventId, 10);
 
     res.json({ success: true });
   } catch (e: any) {
@@ -226,6 +225,7 @@ publicRouter.post('/events/:id/rate', requirePersonAuth, (req: any, res) => {
 
 publicRouter.get('/leaderboard', requirePersonAuth, (req: any, res) => {
   try {
+    if (!levelsEnabled()) return res.json([]);
     const topMembers = db.prepare(`
       SELECT id, name, username, avatar_url, equipped_title, xp
       FROM persons
@@ -303,7 +303,6 @@ publicRouter.get('/profile/:id', requirePersonAuth, (req: any, res) => {
 
   const achievements = calculateAchievementsForPerson(targetId);
   const achievementProgress = calculateAchievementProgress(targetId);
-  const rank = calculateRankForAchievements(achievements.length);
 
   // Attended events breakdown
   const attended = db.prepare(`
@@ -330,10 +329,9 @@ publicRouter.get('/profile/:id', requirePersonAuth, (req: any, res) => {
     equipped_title: user.equipped_title,
     equipped_calling_card: user.equipped_calling_card,
     equipped_theme: user.equipped_theme,
-    xp: user.xp || 0,
+    ...(levelsEnabled() && { xp: user.xp || 0 }),
     achievements,
     achievementProgress,
-    rank,
     attended_count: attendedCount,
     attended_by_type: attendedByType,
   });
@@ -376,7 +374,6 @@ publicRouter.get('/profile', requirePersonAuth, (req: any, res) => {
   
   const achievements = calculateAchievementsForPerson(req.person.id);
   const achievementProgress = calculateAchievementProgress(req.person.id);
-  const rank = calculateRankForAchievements(achievements.length);
 
   // Daily login reward (+20 Coins, +10 XP)
   const todayStr = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
@@ -410,14 +407,13 @@ publicRouter.get('/profile', requirePersonAuth, (req: any, res) => {
     equipped_title: user.equipped_title,
     equipped_calling_card: user.equipped_calling_card,
     equipped_theme: user.equipped_theme,
-    xp: currentXp,
+    ...(levelsEnabled() && { xp: currentXp }),
     sync_token: syncToken,
     skill_level: user.skill_level,
     bio: user.bio,
     interests: user.interests,
     achievements,
     achievementProgress,
-    rank,
     dailyCoinsAwarded,
     // Für „Konto löschen“: muss zur Bestätigung ein Passwort eingegeben werden?
     has_password: !!accountOfPerson(req.person.id)?.password_hash,
@@ -880,7 +876,7 @@ publicRouter.get('/check', requirePersonAuth, (req: any, res) => {
       name: string; avatar_url: string | null;
     } | undefined;
     if (stats) {
-      req.person.xp = stats.xp || 0;
+      if (levelsEnabled()) req.person.xp = stats.xp || 0;
       req.person.coins = stats.coins || 0;
       req.person.equipped_title = stats.equipped_title;
       if (!req.person.name && stats.name) req.person.name = stats.name;
@@ -983,7 +979,7 @@ publicRouter.put('/invite/:token/checklist/:itemId/claim', requireOwnInvitee, (r
       .run(invitee.person_id, req.params.itemId, invitee.event_id);
     
     if (item.claimer_person_id === null) {
-      awardXP(invitee.person_id, 50);
+      awardXPOnce(invitee.person_id, 'checklist', Number(req.params.itemId), 50);
     }
   }
   res.json({ success: true });
@@ -2560,7 +2556,7 @@ publicRouter.post('/events/:id/checkin', requirePersonAuth, (req: any, res) => {
 
     awardXP(personId, 20);
 
-    res.json({ success: true, message: 'Check-In erfolgreich! +20 XP' });
+    res.json({ success: true, message: 'Check-In erfolgreich!' });
   } catch (e) {
     res.status(500).json({ error: 'Check-In fehlgeschlagen' });
   }

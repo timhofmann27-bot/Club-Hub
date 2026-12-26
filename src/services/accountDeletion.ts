@@ -80,6 +80,7 @@ export function deletePersonAccount(db: Database.Database, personId: number): De
       "DELETE FROM webauthn_challenges WHERE user_type = 'person' AND user_id = ?",
       "DELETE FROM notifications WHERE user_type = 'person' AND user_id = ?",
       'DELETE FROM coin_transactions WHERE person_id = ?',
+      'DELETE FROM xp_awards WHERE person_id = ?',
       'UPDATE coin_transactions SET ref_person_id = NULL WHERE ref_person_id = ?',
       'DELETE FROM person_purchases WHERE person_id = ?',
       'UPDATE person_purchases SET gift_from_person_id = NULL WHERE gift_from_person_id = ?',

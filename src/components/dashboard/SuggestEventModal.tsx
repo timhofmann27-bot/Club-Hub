@@ -61,7 +61,7 @@ export default function SuggestEventModal({ isOpen, onClose, onSuccess }: Sugges
     <Sheet isOpen={isOpen} onClose={onClose} desktopCenter lockClose={submitting} title="Aktion vorschlagen">
       <form onSubmit={handleSubmit} className="space-y-4 pb-1">
         <p className="text-sm text-text-muted">
-          Deine Idee landet bei der Orga. Für jeden Vorschlag gibt es +10 XP.
+          Deine Idee landet bei der Orga.
         </p>
         <Input
           label="Titel der Aktion *"

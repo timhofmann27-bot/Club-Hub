@@ -143,7 +143,7 @@ export default function EventDetailsMember() {
 
       const result = await uploadPhoto(Number(id), compressedBlob);
       if (result.status === 'ok') {
-        toast.success("Hochgeladen – +5 XP", { id: toastId });
+        toast.success("Foto hochgeladen", { id: toastId });
         loadPhotos();
       } else if (result.status === 'queued') {
         toast.success("Offline – Foto wird nachgereicht", { id: toastId });
@@ -362,7 +362,7 @@ export default function EventDetailsMember() {
       const url = `/api/public/invite/${invitee.token}/checklist/${itemId}/${isClaimed ? "unclaim" : "claim"}`;
       const res = await fetch(url, { method: "PUT" });
       if (!res.ok) throw new Error("Fehler");
-      toast.success(isClaimed ? "Gegenstand freigegeben" : "Du bringst es mit – +50 XP");
+      toast.success(isClaimed ? "Gegenstand freigegeben" : "Du bringst es mit");
       fetchData();
     } catch {
       toast.error("Aktion fehlgeschlagen");
@@ -378,7 +378,7 @@ export default function EventDetailsMember() {
       queuedAt: new Date().toISOString(),
     });
     if (result.status === 'ok') {
-      toast.success("Stimme gezählt – +15 XP");
+      toast.success("Stimme gezählt");
       fetchData();
     } else if (result.status === 'queued') {
       toast.success("Offline – Stimme wird nachgereicht");
@@ -486,7 +486,7 @@ export default function EventDetailsMember() {
         const err = await res.json();
         throw new Error(err.error || "Fehler beim Speichern");
       }
-      toast.success("Danke für dein Feedback – +10 XP");
+      toast.success("Danke für dein Feedback");
       setHasRated(true);
       setRatingComment("");
     } catch (e: any) {
@@ -653,7 +653,7 @@ export default function EventDetailsMember() {
                   <h2 className="flex items-center gap-2 font-display text-xl font-bold text-text">
                     <Star className="h-5 w-5 text-warning" aria-hidden="true" /> Wie war&rsquo;s?
                   </h2>
-                  <p className="mt-1 text-sm text-text-dim">Dein Feedback hilft bei der Planung und bringt dir +10 XP.</p>
+                  <p className="mt-1 text-sm text-text-dim">Dein Feedback hilft bei der Planung.</p>
                 </div>
                 <div className="flex justify-center gap-1" role="group" aria-label="Bewertung">
                   {[1, 2, 3, 4, 5].map((val) => (

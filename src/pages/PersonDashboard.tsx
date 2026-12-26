@@ -615,8 +615,8 @@ export default function PersonDashboard() {
           isOpen={showSuggestModal}
           onClose={() => setShowSuggestModal(false)}
           onSuccess={(xpAward) => {
-            if (user) {
-              setUser({ ...user, xp: (user.xp || 0) + xpAward });
+            if (typeof user?.xp === 'number') {
+              setUser({ ...user, xp: user.xp + xpAward });
             }
           }}
         />

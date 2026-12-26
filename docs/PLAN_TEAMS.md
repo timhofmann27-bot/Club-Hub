@@ -1,6 +1,6 @@
 # Plan: Erst Konto, dann Team
 
-Stand: 26.12.2026 · Etappe 1 ist live, Etappe 2 ist gebaut, 3–5 sind offen.
+Stand: 26.12.2026 · Etappe 1 und 2 sind live, 3–5 sind offen.
 
 ## Ziel
 
@@ -84,6 +84,12 @@ Vorhandene Admins mit eigenem und verknüpftem Mitgliedskonto werden zu einem Ko
 *Fertig, wenn:* der Weg Link → Google → Team auf dem Handy durchläuft.
 
 **4. Mehrere Teams.** Team gründen (mit Vorlagen-Auswahl), Umschalter, Team verlassen, Team löschen. Zwischenspeicher und Offline-Warteschlangen im Browser je Team trennen. Push nennt das Team und öffnet das richtige.
+
+Dazu die **Mannschaftssatzung** (baut auf Strafenkatalog und Strafen auf):
+- *Beiträge:* Betrag und Fälligkeit festlegen, je Mitglied „offen“ oder „bezahlt“, Übersicht, wer noch zahlen muss. Die App hält das nur fest, bezahlt wird außerhalb.
+- *Strafen:* gibt es schon. Neu ist eine Vorlage, zum Beispiel zu spät, nicht abgesagt, keine Präsentationskleidung beim Spiel.
+- *Rollen:* Mitgliedern Funktionen wie Trainer, Schatzmeister oder Jugendbetreuer geben. Offen ist, ob eine Rolle nur angezeigt wird oder auch Rechte bekommt (etwa: Schatzmeister darf Beiträge und Strafen abhaken, ohne Admin zu sein).
+
 *Fertig, wenn:* offline gegebene Zusagen nach einem Teamwechsel im richtigen Team landen.
 
 **5. Öffnen für andere.** Limits pro Team, Betreiber-Übersicht ohne Einblick in Inhalte, Schutz vor Massen-Registrierung, Datenschutztext und Vertrag zur Auftragsverarbeitung. Bezahlmodell erst danach.

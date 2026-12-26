@@ -59,6 +59,18 @@ export function logAudit(userType: string | null, userId: number | null, action:
     .run(userType, userId, action, JSON.stringify(details), ipAddress || null);
 }
 
+/** Level und Rangliste kann jeder Verein ausschalten (Einstellungen → Verein). Punkte laufen unsichtbar weiter. */
+export function levelsEnabled(): boolean {
+  return db.prepare("SELECT value FROM system_settings WHERE key = 'levels_enabled'").pluck().get() !== '0';
+}
+
+/** Punkte pro Anlass nur einmal – sonst bringt Abgeben und erneutes Übernehmen jedes Mal welche. */
+export function awardXPOnce(personId: number, reason: 'rating' | 'checklist', refId: number, amount: number) {
+  if (!personId) return;
+  const first = db.prepare('INSERT OR IGNORE INTO xp_awards (person_id, reason, ref_id) VALUES (?, ?, ?)').run(personId, reason, refId);
+  if (first.changes === 1) awardXP(personId, amount);
+}
+
 export function awardXP(personId: number, amount: number) {
   if (!personId) return;
   // Ein einzelnes atomares UPDATE liefert den neuen XP-Stand (verhindert
@@ -74,7 +86,7 @@ export function awardXP(personId: number, amount: number) {
   const oldLevel = Math.floor(oldXp / 100) + 1;
   const newLevel = Math.floor(newXp / 100) + 1;
 
-  if (newLevel > oldLevel) {
+  if (newLevel > oldLevel && levelsEnabled()) {
     db.prepare(`
       INSERT INTO notifications (user_type, user_id, title, message, link)
       VALUES ('person', ?, ?, ?, ?)
@@ -393,13 +405,6 @@ export function calculateAchievementProgress(personId: number) {
 // Rückwärtskompatibel: nur die verdienten Achievements (Dashboard, /achievements/new).
 export function calculateAchievementsForPerson(personId: number) {
   return calculateAchievementProgress(personId).filter(a => a.earned);
-}
-
-export function calculateRankForAchievements(count: number) {
-  if (count <= 1) return { title: 'Rekrut', color: 'text-text-dim border-border' };
-  if (count <= 3) return { title: 'Gefährte', color: 'text-success border-success/30 bg-success/5' };
-  if (count <= 5) return { title: 'Veteran', color: 'text-warning border-warning/30 bg-warning/5' };
-  return { title: 'Kommandant', color: 'text-accent border-accent/30 bg-accent/5' };
 }
 
 // Einfacher LRU-Cache für Geocoding-Ergebnisse (Nominatim-Aufruf wird nur

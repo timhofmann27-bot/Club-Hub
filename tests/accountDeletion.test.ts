@@ -19,6 +19,7 @@ function createDb() {
     CREATE TABLE notifications (id INTEGER PRIMARY KEY, user_type TEXT, user_id INTEGER, title TEXT, message TEXT, link TEXT);
     CREATE TABLE push_subscriptions (id INTEGER PRIMARY KEY, person_id INTEGER REFERENCES persons(id) ON DELETE CASCADE);
     CREATE TABLE coin_transactions (id INTEGER PRIMARY KEY, person_id INTEGER REFERENCES persons(id) ON DELETE CASCADE, ref_person_id INTEGER, amount INTEGER);
+    CREATE TABLE xp_awards (person_id INTEGER REFERENCES persons(id) ON DELETE CASCADE, reason TEXT, ref_id INTEGER);
     CREATE TABLE strikes (id INTEGER PRIMARY KEY, person_id INTEGER REFERENCES persons(id) ON DELETE CASCADE, reason TEXT);
     CREATE TABLE penalties (id INTEGER PRIMARY KEY, person_id INTEGER REFERENCES persons(id) ON DELETE CASCADE, title TEXT, note TEXT);
     CREATE TABLE board_posts (id INTEGER PRIMARY KEY, author_person_id INTEGER, author_name TEXT, content TEXT);
