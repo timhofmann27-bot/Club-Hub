@@ -3,17 +3,17 @@ import { Check } from 'lucide-react';
 import Panel from '../ui/Panel';
 import Sticker from '../ui/Sticker';
 import { cn } from '../../lib/utils';
-import { ALL_ACHIEVEMENTS, countEarned, type Profile } from './profileData';
+import { visibleAchievements, countEarned, type Profile } from './profileData';
 
 /** Reiter „Erfolge“: alle Auszeichnungen mit Fortschritt. */
 export default function ProfileAchievementsTab({ profile }: { profile: Profile }) {
   return (
     <Panel
       label="Rang & Auszeichnungen"
-      action={<span className="text-xs tabular-nums text-text-dim">{countEarned(profile)} / {ALL_ACHIEVEMENTS.length}</span>}
+      action={<span className="text-xs tabular-nums text-text-dim">{countEarned(profile)} / {visibleAchievements(profile).length}</span>}
     >
       <ul className="divide-y divide-border">
-        {ALL_ACHIEVEMENTS.map((ach) => {
+        {visibleAchievements(profile).map((ach) => {
           const Icon = ach.icon;
           const prog = profile.achievementProgress?.find((p) => p.id === ach.id);
           const hasIt = prog ? prog.earned : profile.achievements?.some((myAch) => myAch.id === ach.id);

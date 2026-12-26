@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import type { EventTypeDef } from '../../lib/eventTypes.ts';
+import { saveEventTypes } from '../../services/eventTypeService.ts';
 import { describePenalty } from '../../lib/penaltyCatalog.ts';
 import { db, encrypt, decrypt } from '../../db/index.ts';
 import bcrypt from '../bcryptCompat.ts';
@@ -25,6 +27,7 @@ import {
   supportPointMembersSchema,
   supportPointSchema,
   eventSchema,
+  eventTypesSchema,
   invitationStepSchema,
   inviteSchema,
   bulkInviteSchema,
@@ -1609,6 +1612,14 @@ adminRouter.post('/2fa/disable', requireFullAdmin, (req: any, res) => {
 });
 
 // GET & POST /api/admin/system-settings
+adminRouter.put('/event-types', requireFullAdmin, (req: any, res) => {
+  const parsed = eventTypesSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Ungültige Eingabedaten' });
+  const config = saveEventTypes(db, parsed.data.types as EventTypeDef[]);
+  logAudit('admin', req.admin.id, 'EVENT_TYPES_UPDATED', { active: config.types.filter((t) => t.active).map((t) => t.label) }, req.ip);
+  res.json(config);
+});
+
 adminRouter.get('/system-settings', requireFullAdmin, (req, res) => {
   const rows = db.prepare('SELECT key, value FROM system_settings').all() as { key: string; value: string }[];
   const settings: Record<string, string> = {};

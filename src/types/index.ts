@@ -1,6 +1,7 @@
 export type EventStatus = 'yes' | 'no' | 'maybe' | 'pending';
 
-export type EventType = 'event' | 'wanderung' | 'sport' | 'demo' | 'spontan';
+/** Schlüssel einer Terminart; Namen und Farben: src/lib/eventTypes.ts */
+export type EventType = string;
 
 export type UserRole = 'admin' | 'member';
 
@@ -198,14 +199,6 @@ export const EVENT_STATUS_LABEL: Record<EventStatus, string> = {
   no: 'Nein',
   maybe: 'Vielleicht',
   pending: 'Ausstehend',
-};
-
-export const EVENT_TYPE_LABEL: Record<EventType, string> = {
-  event: 'Aktion',
-  wanderung: 'Wanderung',
-  sport: 'Sport',
-  demo: 'Demo',
-  spontan: 'Spontan',
 };
 
 export * from './board.ts';

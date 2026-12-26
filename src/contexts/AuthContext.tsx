@@ -9,6 +9,7 @@ import React, {
 } from "react";
 import toast from "react-hot-toast";
 import { safeGetItem, safeRemoveItem } from "../lib/storage";
+import { getEventTypeConfig, loadEventTypes } from "../lib/eventTypeStore";
 import { applyShopTheme } from "../lib/shopTheme";
 import { clearDashboardCache, clearAdminDashboardCache } from "../lib/offlineDashboard";
 
@@ -92,6 +93,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setCurrentUser(null);
         return;
       }
+      // Namen der Terminarten: beim ersten Mal abwarten, sonst im Hintergrund auffrischen.
+      const eventTypes = loadEventTypes();
+      if (!getEventTypeConfig().configured) await eventTypes;
       setCurrentUser(data.user);
 
       // Apply equipped theme globally

@@ -8,15 +8,17 @@ import Button from '../ui/Button';
 import IconButton from '../ui/IconButton';
 import Sticker from '../ui/Sticker';
 import { Input, Select } from '../ui/Field';
+import EventTypesPanel from './EventTypesPanel';
 import { useAuth } from '../../contexts/AuthContext';
 
 /**
  * Reiter „Verein“ (nur Admins): alles, was für den ganzen Verein gilt –
- * Admins, Einladungs-Links, automatische Erinnerungen, Backups.
+ * Terminarten, Admins, Einladungs-Links, automatische Erinnerungen, Backups.
  */
 export default function ClubTab() {
   return (
     <div className="space-y-4">
+      <EventTypesPanel />
       <AdminsPanel />
       <InvitesPanel />
       <RemindersPanel />

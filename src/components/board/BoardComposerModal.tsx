@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { BarChart2, Info, Plus, X } from 'lucide-react';
 import Sheet from '../ui/Sheet';
-import { BOARD_CATEGORIES } from '../../lib/boardUtils.tsx';
+import { useEventTypes } from '../../lib/eventTypeStore';
+import { visibleBoardCategories } from '../../lib/boardUtils.tsx';
 import { haptics } from '../../lib/haptics.ts';
 
 interface BoardComposerModalProps {
@@ -24,6 +25,7 @@ export default function BoardComposerModal({
   onSubmit,
   submitting,
 }: BoardComposerModalProps) {
+  const categories = visibleBoardCategories(useEventTypes().types);
   const [form, setForm] = useState({
     type: 'info' as 'info' | 'poll',
     title: '',
@@ -109,7 +111,7 @@ export default function BoardComposerModal({
             onChange={e => setForm(f => ({ ...f, category: e.target.value }))}
             className="min-h-11 w-full rounded-xl border border-border bg-surface-elevated px-4 text-base font-semibold text-text outline-none focus:border-accent/50"
           >
-            {BOARD_CATEGORIES.map(cat => (
+            {categories.map(cat => (
               <option key={cat.key} value={cat.key}>
                 {cat.label}
               </option>

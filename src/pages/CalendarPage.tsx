@@ -28,7 +28,6 @@ import {
 } from 'date-fns';
 import { de } from 'date-fns/locale';
 import { expandRecurringDates, isRecurrencePattern, RECURRENCE_LABELS, type RecurrencePattern } from '../lib/recurrence';
-import { eventTypeMeta } from '../lib/eventTypeStyle';
 
 import { usePushRefresh } from '../lib/pushEvents.ts';
 import { CalendarSkeleton } from '../components/ui/Skeleton';
@@ -42,7 +41,7 @@ import EmptyState from '../components/ui/EmptyState';
 import IconButton from '../components/ui/IconButton';
 import Button from '../components/ui/Button';
 import { rsvpMeta } from '../lib/rsvpStatus';
-import { eventTypeTone } from '../lib/eventTypeStyle';
+import { eventTypeLabel, eventTypeTone } from '../lib/eventTypeStyle';
 import { cn, typesetTitle } from '../lib/utils';
 
 interface CalendarEvent {
@@ -486,7 +485,6 @@ export default function CalendarPage() {
                 {agendaEvents.map((event, index) => {
                   const eventDate = parseISO(event.date);
                   const deadline = getDeadlineInfo(event.response_deadline);
-                  const typeMeta = eventTypeMeta(event.type);
                   const status = rsvpMeta(event.my_status);
                   return (
                     <button
@@ -513,7 +511,7 @@ export default function CalendarPage() {
                           </span>
                         </span>
                         <span className="mt-2 flex flex-wrap gap-1.5">
-                          <Sticker tone={eventTypeTone(event.type)}>{typeMeta.label}</Sticker>
+                          <Sticker tone={eventTypeTone(event.type)}>{eventTypeLabel(event.type)}</Sticker>
                           {event.recurrence_pattern && isRecurrencePattern(event.recurrence_pattern) && (
                             <Sticker icon={Repeat}>{RECURRENCE_LABELS[event.recurrence_pattern as RecurrencePattern]}</Sticker>
                           )}

@@ -1,3 +1,5 @@
+import { selectableEventTypes } from '../../lib/eventTypes';
+import { useEventTypes } from '../../lib/eventTypeStore';
 import Sheet from '../ui/Sheet';
 import Button from '../ui/Button';
 import { Input, Select, Textarea } from '../ui/Field';
@@ -20,6 +22,7 @@ export default function SuggestEventModal({ isOpen, onClose, onSuccess }: Sugges
     location: '',
     type: 'event',
   });
+  const { types: eventTypes } = useEventTypes();
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -82,11 +85,7 @@ export default function SuggestEventModal({ isOpen, onClose, onSuccess }: Sugges
             onChange={(e) => setForm({ ...form, proposed_date: e.target.value })}
           />
           <Select label="Typ" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
-            <option value="event">Aktion</option>
-            <option value="wanderung">Wanderung</option>
-            <option value="sport">Sport & Bewegung</option>
-            <option value="demo">Demo / Versammlung</option>
-            <option value="spontan">Spontanes Treffen</option>
+            {selectableEventTypes(eventTypes, form.type).map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
           </Select>
         </div>
         <Input

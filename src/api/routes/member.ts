@@ -13,7 +13,8 @@ import { findPersonForLogin, isPersonLoginIdentifierAvailable } from '../../lib/
 import { buildLoginRateLimitKey, normalizeLoginIdentifier } from '../../lib/authIdentifiers.ts';
 import { LOGIN_REWARD_COINS, LOGIN_REWARD_XP, CHECKIN_REWARD_COINS, CHECKIN_REWARD_XP } from '../../lib/coinRewards.ts';
 import { sendNotificationToAll, sendNotificationToPerson, pushToLinkedAdmins } from './push.ts';
-import { shopItemIdSchema, sanitizeText, strongPassword, registrationRequestSchema, registerWithCodeSchema, loginSchema, respondSchema, datePollVoteSchema, messageSchema, boardPostSchema, BOARD_CATEGORIES } from '../schemas.ts';
+import { readEventTypes } from '../../services/eventTypeService.ts';
+import { eventTypeKeySchema, shopItemIdSchema, sanitizeText, strongPassword, registrationRequestSchema, registerWithCodeSchema, loginSchema, respondSchema, datePollVoteSchema, messageSchema, boardPostSchema, BOARD_CATEGORIES } from '../schemas.ts';
 import { detectImageMagic, readBodyAsBuffer } from '../uploads.ts';
 import { findRegistration, finishRegistration, RegistrationError } from '../../services/registrationService.ts';
 import { deletePersonAccount, AccountDeletionError } from '../../services/accountDeletion.ts';
@@ -55,6 +56,11 @@ function bookCoins(personId: number, amount: number, kind: 'earn_login' | 'earn_
     console.warn('[coins] Buchung fehlgeschlagen:', e);
   }
 }
+
+// Terminarten des Vereins (Auswahl, Namen, Farben) – für alle Angemeldeten.
+publicRouter.get('/event-types', requireAuth, (_req, res) => {
+  res.json(readEventTypes(db));
+});
 
 publicRouter.get('/members', requirePersonAuth, (req: any, res) => {
   try {
@@ -1626,7 +1632,7 @@ adminRouter.post('/date-polls', (req: any, res) => {
         proposed_date: z.string().min(1),
         location: z.string().max(200).transform(sanitizeText).optional().nullable(),
         meeting_point: z.string().max(200).transform(sanitizeText).optional().nullable(),
-        type: z.enum(['event', 'wanderung', 'sport', 'demo', 'spontan']).default('event')
+        type: eventTypeKeySchema
       })).min(2).max(10)
     }).parse(req.body);
 
@@ -2423,7 +2429,7 @@ publicRouter.post('/events/suggest', requirePersonAuth, (req: any, res) => {
     db.prepare(`
       INSERT INTO event_suggestions (title, description, proposed_date, location, type, creator_person_id)
       VALUES (?, ?, ?, ?, ?, ?)
-    `).run(sanitizedTitle, sanitizedDesc, proposed_date || null, sanitizedLocation, type || 'event', personId);
+    `).run(sanitizedTitle, sanitizedDesc, proposed_date || null, sanitizedLocation, eventTypeKeySchema.catch('event').parse(type || undefined), personId);
 
     // Notify admins
     const person = db.prepare('SELECT name FROM persons WHERE id = ?').get(personId) as { name: string } | undefined;

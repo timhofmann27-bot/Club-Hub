@@ -41,7 +41,7 @@ Die API war urspr"unglich ein 1219-Zeilen-Monolith in `src/api/index.ts`. Sie wu
 - **Seiten mit Reitern** halten den Reiter in `?tab=` (verlinkbar aus Push/Benachrichtigungen): `/shop?tab=bestellungen|einstellungen`, `/einstellungen?tab=benachrichtigungen|verein`, `/persons?tab=stuetzpunkte|anfragen`.
 - **Alte URLs leiten weiter** (in `src/App.tsx` bzw. `Dashboard.tsx`): `/stats` → `/orga#statistik`, `/admin/suggestions` → `/orga#vorschlaege`, `/?admin=1` → `/orga`, `/?bearbeiten=<id>` → Aktionsseite, `/admin/shop` → `/shop?tab=bestellungen`, `/persons/requests` und `/registration-requests` → `/persons?tab=anfragen`, `?ansicht=stuetzpunkte` → `?tab=stuetzpunkte`, `/einstellungen?tab=system` → Verein.
 - `AdminLayout` rendert die Seite mit `useOutlet()` (nicht `<Outlet />`) in der Übergangs-Animation – sonst zeigt die ausblendende Seite schon die neue Route (doppelte Dialoge).
-- **Einstellungen** (`src/pages/SettingsPage.tsx`, Reiter in `src/components/settings/`): Konto (Passwort, Fingerabdruck, 2FA + Anmeldename für Admins, Abmelden, Konto löschen) · Benachrichtigungen (Nicht stören, Push-Schalter) · Verein, nur Admins (Admins, Einladungs-Links, automatische Erinnerungen, Backups).
+- **Einstellungen** (`src/pages/SettingsPage.tsx`, Reiter in `src/components/settings/`): Konto (Passwort, Fingerabdruck, 2FA + Anmeldename für Admins, Abmelden, Konto löschen) · Benachrichtigungen (Nicht stören, Push-Schalter) · Verein, nur Admins (Terminarten, Admins, Einladungs-Links, automatische Erinnerungen, Backups).
 - **Profil = wer ich bin** (`src/pages/MemberProfile.tsx`, Reiter in `src/components/profile/`): für Mitglieder und Admins gleich (Admins über `admin_users.person_id`); Name, Bild, Bio, Interessen, Level, Darstellung, Rangliste.
 - **Mitglieder** (`src/pages/Persons.tsx`, Reiter in `src/components/persons/`): Mitglieder · Stützpunkte · Anfragen (die letzten beiden nur Admins).
 
@@ -58,6 +58,12 @@ Die API war urspr"unglich ein 1219-Zeilen-Monolith in `src/api/index.ts`. Sie wu
 - **Unbekannte Google-Konten treten nie automatisch bei** und werden nie über die E-Mail zugeordnet (Profil-E-Mails sind ungeprüft): Zugangsschlüssel auf `/register?google=1` oder Verknüpfen unter Einstellungen → Konto (`GooglePanel`). Registrierung für Passwort und Google gemeinsam in `src/services/registrationService.ts`.
 - „Hat ein Konto“ heißt `password_hash` **oder** `google_id` – Mitgliederlisten nie nur nach `password_hash` filtern.
 - In der Android-App ausgeblendet (Google sperrt WebViews). Tests: `tests/googleAuth.test.ts`.
+
+### Terminarten & Vorlagen
+- Jeder Verein hat eigene Terminarten (Training, Spiel, Probe …). Katalog, Vorlagen (Fußball, Musik, Outdoor …) und Prüfung in `src/lib/eventTypes.ts`, gespeichert als JSON in `system_settings.event_types`. **Keine Typ-Enums im Code**; Auswahl über `selectableEventTypes`, Anzeige über `eventTypeLabel`/`eventTypeTone`.
+- `event` („Termin“) gibt es immer. Abgewählte Arten bleiben mit `active: false` gespeichert, damit alte Termine ihren Namen behalten.
+- Ersteinrichtung: `ClubSetupSheet` meldet sich bei Admins einmal auf `/` („Später“ gilt dauerhaft auf dem Gerät), danach nur Einstellungen → Verein → Terminarten.
+- API: `GET /api/public/event-types`, `PUT /api/admin/event-types`. Erfolge und Pinnwand-Kategorie „Demo“ erscheinen nur zu genutzten Arten. Tests: `tests/eventTypes.test.ts`.
 
 ### Datenbank
 - SQLite via `better-sqlite3` mit WAL-Modus

@@ -1,5 +1,6 @@
 import React from 'react';
-import { BOARD_CATEGORIES } from '../../lib/boardUtils.tsx';
+import { useEventTypes } from '../../lib/eventTypeStore';
+import { visibleBoardCategories } from '../../lib/boardUtils.tsx';
 import { haptics } from '../../lib/haptics.ts';
 import Tabs from '../ui/Tabs';
 import { cn } from '../../lib/utils';
@@ -19,6 +20,7 @@ export default function BoardFilterTabs({
   setCategoryFilter,
   showCategoryFilters,
 }: BoardFilterTabsProps) {
+  const categories = visibleBoardCategories(useEventTypes().types);
   const handleTabChange = (tab: 'posts' | 'gear') => {
     haptics.lightClick();
     setActiveTab(tab);
@@ -54,7 +56,7 @@ export default function BoardFilterTabs({
           <button type="button" aria-pressed={categoryFilter === 'alle'} onClick={() => handleCategoryChange('alle')} className={chip(categoryFilter === 'alle')}>
             Alle
           </button>
-          {BOARD_CATEGORIES.map((cat) => (
+          {categories.map((cat) => (
             <button key={cat.key} type="button" aria-pressed={categoryFilter === cat.key} onClick={() => handleCategoryChange(cat.key)} className={chip(categoryFilter === cat.key)}>
               {cat.label}
             </button>

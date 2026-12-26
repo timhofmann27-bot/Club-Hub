@@ -1,3 +1,4 @@
+import { DEFAULT_EVENT_TYPE, EVENT_TYPE_KEY, MAX_EVENT_TYPES, MAX_LABEL_LENGTH } from '../lib/eventTypes.ts';
 import { z } from 'zod';
 import sanitizeHtml from 'sanitize-html';
 import { normalizeLoginIdentifier } from '../lib/authIdentifiers.ts';
@@ -40,6 +41,18 @@ export const loginSchema = z.object({
   password: z.string().min(1).max(100)
 });
 
+/** Nur die Form: Abgewählte Arten bleiben an alten Terminen gültig. */
+export const eventTypeKeySchema = z.string().regex(EVENT_TYPE_KEY, 'Ungültige Terminart').default(DEFAULT_EVENT_TYPE);
+
+export const eventTypesSchema = z.object({
+  types: z.array(z.object({
+    key: z.string().regex(EVENT_TYPE_KEY),
+    label: z.string().max(MAX_LABEL_LENGTH, 'Name ist zu lang').transform((v) => sanitizeText(v).replace(/&amp;/g, '&')).pipe(z.string().trim().min(1, 'Name fehlt')),
+    tone: z.enum(['accent', 'success', 'warning', 'danger', 'info', 'sport']),
+    active: z.boolean(),
+  })).min(1).max(MAX_EVENT_TYPES, 'Zu viele Terminarten'),
+});
+
 export const eventSchema = z.object({
   title: z.string().min(1, 'Titel ist erforderlich').max(100, 'Titel ist zu lang').transform(sanitizeText),
   description: z.string().max(2000, 'Beschreibung ist zu lang').optional().transform(v => v ? sanitizeText(v) : v),
@@ -47,7 +60,7 @@ export const eventSchema = z.object({
   location: z.string().min(1, 'Ort ist erforderlich').max(200, 'Ort ist zu lang').transform(sanitizeText),
   meeting_point: z.string().max(200, 'Treffpunkt ist zu lang').optional().nullable().transform(v => v ? sanitizeText(v) : v),
   response_deadline: z.string().optional().nullable(),
-  type: z.enum(['event', 'wanderung', 'sport', 'demo', 'spontan']).default('event'),
+  type: eventTypeKeySchema,
   route_link: routeLinkSchema,
   recurrence_pattern: z.enum(['daily', 'weekly', 'monthly', 'yearly']).nullable().optional(),
   recurrence_until: z.string().nullable().optional(),

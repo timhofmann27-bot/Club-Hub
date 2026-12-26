@@ -1,3 +1,5 @@
+import { selectableEventTypes } from '../../lib/eventTypes';
+import { useEventTypes } from '../../lib/eventTypeStore';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
@@ -13,7 +15,7 @@ import EmptyState from '../ui/EmptyState';
 import { Input, Select, Textarea } from '../ui/Field';
 import ConfirmModal from '../ConfirmModal';
 
-type EventType = 'event' | 'wanderung' | 'sport' | 'demo' | 'spontan';
+type EventType = string;
 
 interface PollOption {
   id: number;
@@ -52,6 +54,7 @@ const fmt = (iso: string, pattern: string) => {
  * löschen. Mitglieder stimmen im Dashboard ab (DatePollsWidget).
  */
 export default function DatePollsAdminPanel({ onEventCreated }: { onEventCreated?: () => void }) {
+  const { types: eventTypes } = useEventTypes();
   const [polls, setPolls] = useState<DatePoll[] | null>(null);
   const [showClosed, setShowClosed] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -299,11 +302,7 @@ export default function DatePollsAdminPanel({ onEventCreated }: { onEventCreated
                     value={opt.type}
                     onChange={(e) => setOptions((all) => all.map((o, j) => (j === i ? { ...o, type: e.target.value as EventType } : o)))}
                   >
-                    <option value="event">Aktion</option>
-                    <option value="wanderung">Wanderung</option>
-                    <option value="sport">Sport</option>
-                    <option value="demo">Demo</option>
-                    <option value="spontan">Spontan</option>
+                    {selectableEventTypes(eventTypes, opt.type).map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
                   </Select>
                 </div>
               </div>

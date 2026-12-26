@@ -1,3 +1,5 @@
+import { selectableEventTypes } from '../../lib/eventTypes';
+import { useEventTypes } from '../../lib/eventTypeStore';
 import { Input, Select, Textarea } from '../ui/Field';
 import type { EventFormData } from '../../types';
 
@@ -18,6 +20,7 @@ export default function EventFormFields({
   /** Zusätzlicher Inhalt nach den Serien-Feldern (z. B. Ausnahmen) */
   children?: React.ReactNode;
 }) {
+  const { types: eventTypes } = useEventTypes();
   const id = (n: string) => `${idPrefix}-${n}`;
   return (
     <div className="space-y-4">
@@ -45,11 +48,7 @@ export default function EventFormFields({
           value={value.type}
           onChange={(e) => onChange((f) => ({ ...f, type: e.target.value as EventFormData['type'] }))}
         >
-          <option value="event">Aktion</option>
-          <option value="wanderung">Wanderung</option>
-          <option value="sport">Sport</option>
-          <option value="demo">Demo</option>
-          <option value="spontan">Spontan</option>
+          {selectableEventTypes(eventTypes, value.type).map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
         </Select>
       </div>
       <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2">

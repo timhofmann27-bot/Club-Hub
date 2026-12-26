@@ -7,7 +7,7 @@ import Scoreboard from '../ui/Scoreboard';
 import EmptyState from '../ui/EmptyState';
 import AboutPanel from './AboutPanel';
 import Leaderboard, { type LeaderboardEntry } from './Leaderboard';
-import { ALL_ACHIEVEMENTS, countEarned, typeName, type Profile, type ProfileTab } from './profileData';
+import { visibleAchievements, countEarned, typeName, type Profile, type ProfileTab } from './profileData';
 
 /** Übersicht eines fremden Profils: Teilnahmen, Aktionsarten, Über mich. */
 export function OtherProfileOverview({ profile }: { profile: Profile }) {
@@ -18,7 +18,7 @@ export function OtherProfileOverview({ profile }: { profile: Profile }) {
         items={[
           { label: 'Dabei', value: profile.attended_count ?? 0, tone: 'accent' },
           { label: 'Arten', value: Object.keys(byType).length },
-          { label: 'Erfolge', value: `${countEarned(profile)}/${ALL_ACHIEVEMENTS.length}` },
+          { label: 'Erfolge', value: `${countEarned(profile)}/${visibleAchievements(profile).length}` },
         ]}
       />
       {Object.keys(byType).length > 0 && (

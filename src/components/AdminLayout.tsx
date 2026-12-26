@@ -19,6 +19,7 @@ import { SwipeSidebar } from "./SwipeSidebar";
 import { useSwipeNavigation } from "../lib/swipeNav";
 import SearchSheet from "./SearchSheet";
 import EventFormSheet from "./admin/EventFormSheet";
+import ClubSetupSheet from "./admin/ClubSetupSheet";
 import { usePushRefresh } from "../lib/pushEvents.ts";
 import { haptics } from "../lib/haptics";
 import { useTodayEventBadge, useNewBoardPostsCount } from "../hooks/useDockBadges";
@@ -355,6 +356,7 @@ export default function AdminLayout() {
         </motion.button>
       )}
       {isAdmin && <EventFormSheet isOpen={newEventOpen} event={null} onClose={() => setNewEventOpen(false)} />}
+      {isAdmin && location.pathname === '/' && <ClubSetupSheet />}
       <SearchSheet isOpen={searchOpen} onClose={() => setSearchOpen(false)} />
       <SwipeSidebar isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} />
     </div>

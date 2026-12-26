@@ -3,6 +3,8 @@ import bcrypt from './bcryptCompat.ts';
 import jwt from 'jsonwebtoken';
 import { db, encrypt, decrypt } from '../db/index.ts';
 export { db, encrypt, decrypt };
+import { SPORT_TYPE_KEYS } from '../lib/eventTypes.ts';
+import { readEventTypes } from '../services/eventTypeService.ts';
 import crypto from 'crypto';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
@@ -581,7 +583,7 @@ export function calculateAchievementProgress(personId: number) {
 
   const totalAttended = pastEvents.length;
   const hikes = pastEvents.filter(e => e.type === 'wanderung').length;
-  const sports = pastEvents.filter(e => e.type === 'sport').length;
+  const sports = pastEvents.filter(e => SPORT_TYPE_KEYS.includes(e.type)).length;
   const demos = pastEvents.filter(e => e.type === 'demo').length;
   const spontaneous = pastEvents.filter(e => e.type === 'spontan').length;
   const earlyBird = pastEvents.some(e => {
@@ -622,17 +624,24 @@ export function calculateAchievementProgress(personId: number) {
     earned: progress >= target,
   });
 
+  // Erfolge zu Arten, die der Verein gar nicht nutzt, nur zeigen, wenn sie
+  // schon erreicht sind (ein Fußballverein braucht keinen „Bergfex“).
+  const activeTypes = new Set(readEventTypes(db).types.filter((t) => t.active).map((t) => t.key));
+  const needs: Record<string, string[]> = {
+    hiker: ['wanderung'], athlete: SPORT_TYPE_KEYS, activist: ['demo'], spontaneous: ['spontan'],
+  };
+
   return [
     entry('first_step', 'Erster Schritt', 'An mindestens einer Aktion teilgenommen.', 'CheckCircle', totalAttended, 1),
     entry('rsvp_king', 'Zusagen-König', 'An mindestens 5 Aktionen teilgenommen.', 'Crown', totalAttended, 5),
     entry('veteran', 'Veteranen-Status', 'An mindestens 10 Aktionen teilgenommen.', 'ShieldCheck', totalAttended, 10),
     entry('hiker', 'Bergfex', 'An mindestens 3 Wanderungen teilgenommen.', 'Compass', hikes, 3),
-    entry('athlete', 'Sportsfreund', 'An mindestens 3 Sport-Events teilgenommen.', 'Trophy', sports, 3),
+    entry('athlete', 'Sportsfreund', 'An mindestens 3 Sportterminen teilgenommen.', 'Trophy', sports, 3),
     entry('activist', 'Demokrat', 'An mindestens 3 Demos teilgenommen.', 'Megaphone', demos, 3),
     entry('spontaneous', 'Spontan-Aktivist', 'An mindestens 3 Spontan-Events teilgenommen.', 'Zap', spontaneous, 3),
     entry('early_bird', 'Eisbrecher', 'An einer Aktion teilgenommen, die vor 09:00 Uhr startete.', 'Sun', earlyBird ? 1 : 0, 1),
     entry('streak_master', 'Dauerbrenner', 'Eine Zusage-Strähne von mindestens 3 Events in Folge.', 'Flame', maxStreak, 3),
-  ];
+  ].filter((a) => a.earned || !needs[a.id] || needs[a.id].some((key) => activeTypes.has(key)));
 }
 
 // Rückwärtskompatibel: nur die verdienten Achievements (Dashboard, /achievements/new).

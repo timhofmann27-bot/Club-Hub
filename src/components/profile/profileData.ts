@@ -50,7 +50,7 @@ export const ALL_ACHIEVEMENTS = [
   { id: 'first_step', title: 'Erster Schritt', description: 'An einer Aktion teilgenommen.', icon: CheckCircle },
   { id: 'rsvp_king', title: 'Zusagen-König', description: 'An 5 Aktionen teilgenommen.', icon: Crown },
   { id: 'hiker', title: 'Bergfex', description: 'An 3 Wanderungen teilgenommen.', icon: Compass },
-  { id: 'athlete', title: 'Sportsfreund', description: 'An 3 Sport-Events teilgenommen.', icon: Trophy },
+  { id: 'athlete', title: 'Sportsfreund', description: 'An 3 Sportterminen teilgenommen.', icon: Trophy },
   { id: 'activist', title: 'Demokrat', description: 'An 3 Demos teilgenommen.', icon: Megaphone },
   { id: 'spontaneous', title: 'Spontan-Aktivist', description: 'An 3 Spontan-Events teilgenommen.', icon: Zap },
   { id: 'early_bird', title: 'Eisbrecher', description: 'Aktion vor 09:00 Uhr besucht.', icon: Sun },
@@ -100,10 +100,13 @@ export async function resizeImageToDataUrl(file: File, maxPx = 320): Promise<str
   });
 }
 
-/** „WANDERUNG“ → „Wanderung“ für Fließtext-Listen */
-export function typeName(type: string) {
-  const label = eventTypeLabel(type);
-  return label.charAt(0) + label.slice(1).toLowerCase();
+/** Name einer Terminart für Listen */
+export const typeName = (type: string) => eventTypeLabel(type);
+
+/** Der Server lässt Erfolge zu ungenutzten Terminarten weg. */
+export function visibleAchievements(profile: Profile) {
+  const progress = profile.achievementProgress;
+  return progress?.length ? ALL_ACHIEVEMENTS.filter((a) => progress.some((p) => p.id === a.id)) : ALL_ACHIEVEMENTS;
 }
 
 /** Anzahl erreichter Erfolge (Server-Fortschritt, sonst Liste der Erfolge). */

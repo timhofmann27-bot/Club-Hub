@@ -1,4 +1,5 @@
 import React from 'react';
+import type { EventTypeDef } from './eventTypes.ts';
 import type { BoardCategory } from '../types/board.ts';
 
 export const BOARD_CATEGORIES: BoardCategory[] = [
@@ -8,6 +9,11 @@ export const BOARD_CATEGORIES: BoardCategory[] = [
   { key: 'orga', label: 'Orga' },
   { key: 'sonstiges', label: 'Sonstiges' },
 ];
+
+/** „Demo“ nur anbieten, wenn der Verein diese Terminart nutzt. */
+export function visibleBoardCategories(types: EventTypeDef[]): BoardCategory[] {
+  return BOARD_CATEGORIES.filter((c) => c.key !== 'demo' || types.some((t) => t.key === 'demo' && t.active));
+}
 
 export const CATEGORY_LABELS: Record<string, string> = Object.fromEntries(
   BOARD_CATEGORIES.map(c => [c.key, c.label])
